@@ -44,10 +44,16 @@ equip = cm["equip.mcfunction"]
 for name in ('Agate', 'Basalt', 'Cobble', 'Dusty', 'Ember', 'Flint', 'Gravel', 'Hazel', 'Ingot', 'Jasper', 'Kettle', 'Loam', 'Marble', 'Nugget', 'Onyx'):
     assert all(equip.count(f'name="{name}",hasitem={{item=iron_{p}') == 1 for p in ('sword', 'helmet', 'chestplate', 'leggings', 'boots')), name
 
-# Hard-mode units get no gear at all.
-for name in ('Pebble', 'Quartz'):
-    assert f'name="{name}",hasitem' not in equip, name
-    assert f'name="{name}",x=0' in equip, name
+# Hard-mode units get no gear but their work tool, and that only where the plot
+# tp applies: given in the yard it would replace a tool lost there.
+for name, tool in (('Pebble', 'iron_pickaxe'), ('Quartz', 'iron_axe')):
+    got = [l.strip() for l in equip.splitlines() if f'name="{name}",' in l and 'hasitem' in l]
+    assert got == [f'execute as @a[name="{name}",x=0,y=64,z=-400,r=200,hasitem={{item={tool},quantity=0}},tag=!kitted] run replaceitem entity @s slot.hotbar 0 {tool} 1'], (name, got)
+    assert f'name="{name}",x=0,y=64,z=-400,r=200]' in equip, name
+    lines = [l.strip() for l in equip.splitlines()]
+    grant = next(i for i, l in enumerate(lines) if f'name="{name}",x=0' in l and 'hasitem' in l)
+    tp = next(i for i, l in enumerate(lines) if f'name="{name}",x=0' in l and ' run tp ' in l)
+    assert grant < tp, name
 
 # The squad trades the yard kit for a catalog kit, loaded afresh whenever any
 # piece of it is neither worn nor carried (join, death, loss), plus a top-up of
