@@ -439,6 +439,18 @@ data:
     there. Its tool and bread are given too: an offline unit loses its
     inventory on every reconnect, and the kit chest is a long walk away. */}}
     {{- $p := include "crew.plot" (dict "id" $unit.id "yards" $.Values.crew.yards) | fromJson }}
+    {{- if $unit.hard }}
+    {{- /* A hard unit's work tool is the one thing it must not be left without:
+    an offline unit loses it on every reconnect, nothing else supplies one, and
+    the kit chest holds none and is a walk away from the plot. It is given only
+    where the plot tp below applies, on arrival at the hub, so a tool lost in
+    the yard is not replaced there. */}}
+    {{- $tool := "" }}
+    {{- if or (eq $unit.role "miner") (eq $unit.role "shaft") }}{{ $tool = "iron_pickaxe" }}{{ else if eq $unit.role "chopper" }}{{ $tool = "iron_axe" }}{{ end }}
+    {{- with $tool }}
+    execute as @a[name={{ $n }},x=0,y=64,z=-400,r=200,hasitem={item={{ . }},quantity=0},tag=!kitted] run replaceitem entity @s slot.hotbar 0 {{ . }} 1
+    {{- end }}
+    {{- end }}
     execute as @a[name={{ $n }},x=0,y=64,z=-400,r=200] run tp @s {{ add (int64 $p.x) 5 }} 64 {{ add (int64 $p.z) 6 }}
     {{- if not $unit.hard }}
     {{- if or (eq $unit.role "miner") (eq $unit.role "shaft") }}
