@@ -845,13 +845,15 @@ crew:
       port: 5432
       name: jdwillmsen_prd
     # Sign-in and the work queue add a little load to what was a plain relay.
+    # Average use is about 13m, but bursts hit the old 50m ceiling (29% of
+    # periods throttled).
     resources:
       requests:
         memory: 32Mi
         cpu: 10m
       limits:
         memory: 128Mi
-        cpu: 50m
+        cpu: 150m
 
   persistence:
     # File tier, not block: a few small token files plus the atlas cache.
