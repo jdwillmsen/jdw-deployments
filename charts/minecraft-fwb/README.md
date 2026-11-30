@@ -257,6 +257,15 @@ thing retention cannot prevent.
   rule reads the same two log lines through the bridge's gauge, so one
   corruption event raises both.
 
+## World volume filling fast
+
+`JdwillmsenMinecraftWorldVolumeFillingFast` fires when the server's data claim
+is projected to be full within two hours at the rate of the last half hour
+(`worldVolumeAlert`). The 2026-11-22 incident grew 2 GiB in 100 minutes; normal
+churn (backup, map snapshots) is under 0.05 GiB per hour. In the server
+container, `du -xh /data | sort -h | tail` names what is growing. Stop the
+writer first; raise the claim only if the data is wanted.
+
 ## World guard held
 
 **Symptom.** One of these, both critical:
