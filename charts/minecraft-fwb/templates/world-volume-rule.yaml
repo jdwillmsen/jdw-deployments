@@ -7,7 +7,7 @@
 #
 # The projection is deliberately short (a half hour of samples, two hours
 # ahead): a slow leak is the job of a fullness alert, this one is for growth
-# that will not wait. Replayed over the 30 days before it was written, it was
+# that will not wait. Replayed over the 15 days of history Prometheus holds, it was
 # true for one stretch -- that incident, 20 minutes in -- and silent for
 # everything else. The nightly backup only reads the claim, and the largest
 # fall in free space over any half hour outside the incident was 0.03 GiB.
@@ -21,10 +21,11 @@ spec:
     - name: minecraft-fwb-world-volume
       rules:
         - alert: JdwillmsenMinecraftWorldVolumeFillingFast
-          # Pinned to the server's own claim, not the namespace's: the backup,
+          # <= so that it stays firing once the claim is full and flat at zero rather
+          # than resolving while the server is down. Pinned to the server's own claim, not the namespace's: the backup,
           # map and restore claims have their own, slower, shapes.
           expr: |
-            max(predict_linear(kubelet_volume_stats_available_bytes{namespace="{{ .Release.Namespace }}", persistentvolumeclaim="datadir-{{ include "backup.serverStatefulSet" . }}-0"}[{{ .Values.worldVolumeAlert.window }}], {{ mul .Values.worldVolumeAlert.fullWithinHours 3600 }})) < 0
+            max(predict_linear(kubelet_volume_stats_available_bytes{namespace="{{ .Release.Namespace }}", persistentvolumeclaim="datadir-{{ include "backup.serverStatefulSet" . }}-0"}[{{ .Values.worldVolumeAlert.window }}], {{ mul .Values.worldVolumeAlert.fullWithinHours 3600 }})) <= 0
           for: {{ .Values.worldVolumeAlert.for }}
           labels:
             severity: critical
