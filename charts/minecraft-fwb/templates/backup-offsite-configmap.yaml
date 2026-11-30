@@ -1,0 +1,13 @@
+{{- if and .Values.backup.enabled .Values.backup.offsite.enabled }}
+# The copy logic is a file of its own, not inline in the job, so
+# tools/tests can run the very script that ships against local directories
+# standing in for Drive.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "backupOffsite.scriptConfigMap" . }}
+  namespace: {{ .Release.Namespace }}
+data:
+  backup-offsite.sh: |
+{{ .Files.Get "scripts/backup-offsite.sh" | indent 4 }}
+{{- end }}
