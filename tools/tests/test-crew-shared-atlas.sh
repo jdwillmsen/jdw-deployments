@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" > "$work/rendered.yaml"
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/rendered.yaml"
 
 python3 - "$work/rendered.yaml" <<'PY' || fail "a unit has no writable atlas directory"
 import re, sys, yaml

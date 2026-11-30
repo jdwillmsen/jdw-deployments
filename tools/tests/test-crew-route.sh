@@ -12,7 +12,7 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" > "$work/rendered.yaml"
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/rendered.yaml"
 
 python3 - "$work/rendered.yaml" <<'PY' || fail "the crew route is not view-only"
 import re, sys, yaml
@@ -53,7 +53,7 @@ PY
 
 # With the route off, nothing public is rendered at all.
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" \
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" \
   --set crew.route.enabled=false > "$work/off.yaml"
 if grep -q '^kind: HTTPRoute' "$work/off.yaml"; then
   fail "crew.route.enabled=false still renders an HTTPRoute"

@@ -32,6 +32,9 @@ apps:
     valueFiles:
       - values.yaml
       - values-prd.yaml
+      # crew-23, the unit that plays on fwb-seed on FWB's afk-bot-2 account.
+      # Removing this line stops that unit and touches no lab unit.
+      - values-fwb-seed-unit.yaml
       # TEMPORARY (2026-10-30): serves the lab over RakNet so the crew units, who
       # have no Microsoft accounts, can join and the warriors can train. A retail
       # Windows client cannot join the lab while this line is here. Removing it

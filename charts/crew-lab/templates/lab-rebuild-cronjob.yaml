@@ -2,7 +2,7 @@
 {{- $name := "lab-field-rebuild" }}
 {{- $serverPod := printf "%s-minecraft-bedrock-0" .Release.Name }}
 {{- $nonHumanPlayers := list }}
-{{- range .Values.crew.units }}
+{{- range include "crew.units" $ | fromYamlArray }}
 {{- if include "crew.onLab" . }}
 {{- $nonHumanPlayers = append $nonHumanPlayers .name }}
 {{- end }}

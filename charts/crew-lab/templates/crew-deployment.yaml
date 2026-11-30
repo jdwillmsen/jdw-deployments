@@ -1,5 +1,5 @@
 {{- if .Values.crew.enabled }}
-{{- range $unit := .Values.crew.units }}
+{{- range $unit := include "crew.units" $ | fromYamlArray }}
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -14,7 +14,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 
 render() {
   helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-    -f "$chart/values.yaml" -f "$chart/values-prd.yaml" "$@"
+    -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" "$@"
 }
 
 check='
@@ -123,7 +123,8 @@ python3 -c "$check" "$work/scaled.yaml" '["crew-01","crew-03","crew-04","crew-05
   || fail "a stopped unit is still listed by crew-control"
 
 stop_all=()
-for i in $(seq 0 25); do stop_all+=(--set "crew.units[$i].replicas=0"); done
+for i in $(seq 0 24); do stop_all+=(--set "crew.units[$i].replicas=0"); done
+stop_all+=(--set "crew.fwbSeedUnits[0].replicas=0")
 render "${stop_all[@]}" > "$work/empty.yaml"
 python3 - "$work/empty.yaml" <<'PY' || fail "crew-control is not scaled to zero with no running units"
 import sys, yaml
