@@ -211,13 +211,28 @@ minecraft-bedrock:
   # corrupts during migration -- downtime traded for silent data loss, which is
   # the wrong way round.
   #
-  # talos-4h8-zy6 because that is where the volume already is, so adopting this
-  # costs no migration. It is also the node the scheduler prefers on its own:
-  # measured 2026-08-31, LeastAllocated scores it 65.4 against talos-lx0-6a4's
-  # 47.6, since lx0-6a4 sits at ~20% free CPU.
+  # talos-lx0-6a4 (Proxmox host pve5). The world was on talos-4h8-zy6, a VM on
+  # pve1, which hard-rebooted repeatedly from 2026-11-06; two reboots matched
+  # FWB chunk-loss events to the minute and the 2026-11-22 crash damaged the
+  # world. No other host rebooted in that time. lx0-6a4 is the only worker with
+  # the memory for the 8Gi limit; the other three have ~2.3Gi allocatable.
+  # Move procedure and rollback:
+  # docs/minecraft-fwb-node-move-runbook.md. Merge this only inside that
+  # runbook's window: it changes the pod template, so ArgoCD's RollingUpdate
+  # would otherwise recreate the pod and migrate the volume unattended.
+  #
+  # Two required terms, both on purpose. The hostname keeps the single-node pin
+  # above. The host label refuses any node whose VM runs on pve1, so repinning
+  # to the old node, or widening the pin later, cannot silently put the world
+  # back on the unstable host. The backup, census, restore and version-check
+  # Jobs read this block, so they follow the server.
   #
   # Revisit when the world moves off democratic-csi to the official TrueNAS CSI
   # driver -- the migration hazard is that driver's, not Kubernetes'.
+  #
+  # topology.jdwlabs.io/proxmox-host does not exist on any node yet (infra
+  # follow-up in the runbook). Until it does, NotIn matches every node and only
+  # the hostname pin is in force; the guard is not a dependency of scheduling.
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
@@ -226,7 +241,11 @@ minecraft-bedrock:
               - key: kubernetes.io/hostname
                 operator: In
                 values:
-                  - talos-4h8-zy6
+                  - talos-lx0-6a4
+              - key: topology.jdwlabs.io/proxmox-host
+                operator: NotIn
+                values:
+                  - pve1
 
   minecraftServer:
     eula: "TRUE"
@@ -1710,13 +1729,12 @@ agent:
 # The pinning itself lives in server.properties on the world PVC, not here:
 #
 #   transport=nethernet
-#   server-udp-ports=192.168.1.87:31160-31179:31160-31179
+#   server-udp-ports=<address clients dial>:31160-31179:31160-31179
 #
 # The itzg image has no property mapping for either key (checked against
 # /etc/bds-property-definitions.json in 2026.8.2), so the chart cannot set
-# them and this block only opens the matching way in. The node literal is the
-# one this server is pinned to by affinity above; it has to be the address
-# clients dial, not the pod's.
+# them and this block only opens the matching way in. The address has to be
+# the one clients dial, not the pod's.
 #
 # Count matches minecraftServer.maxPlayers: one UDP port per connected
 # client. Widen both together.
@@ -1738,7 +1756,12 @@ netherNet:
   # candidates (server-udp-ports in server.properties). The bots, agent and
   # join probe build their http://host:port address from this and
   # signalingNodePort.
-  clientHost: 192.168.1.87
+  #
+  # A NodePort answers on every node (externalTrafficPolicy Cluster), so this
+  # need not be the server's own node, but it must not be on pve1: a pve1
+  # reboot would otherwise cut the bots, the agent and the join probe off a
+  # healthy server.
+  clientHost: 192.168.1.163
 
   gameplayPorts:
     start: 31160
@@ -1769,7 +1792,7 @@ netherNet:
   probe:
     enabled: true
     interval: 30s
-    target: 192.168.1.87:31134
+    target: 192.168.1.163:31134
     blackboxHost: platform-blackbox-exporter-prometheus-blackbox-exporter.monitoring.svc.cluster.local:9115
 
 # Asks whether a client can still start a session, which is the one question
