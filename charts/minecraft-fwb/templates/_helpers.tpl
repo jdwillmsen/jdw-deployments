@@ -2,6 +2,22 @@
 {{ .Release.Name }}-backup
 {{- end -}}
 
+{{- define "backupOffsite.name" -}}
+{{ .Release.Name }}-backup-offsite
+{{- end -}}
+
+{{- define "backupOffsite.exporter.name" -}}
+{{ .Release.Name }}-backup-offsite-exporter
+{{- end -}}
+
+{{- define "backupOffsite.metricsConfigMap" -}}
+{{ .Release.Name }}-backup-offsite-metrics
+{{- end -}}
+
+{{- define "backupOffsite.scriptConfigMap" -}}
+{{ .Release.Name }}-backup-offsite-script
+{{- end -}}
+
 {{- define "backup.exporter.name" -}}
 {{ .Release.Name }}-backup-exporter
 {{- end -}}

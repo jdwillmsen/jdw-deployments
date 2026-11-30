@@ -1,0 +1,240 @@
+{{- if and .Values.backup.enabled .Values.backup.offsite.enabled }}
+{{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.offsite.driveBudgetBytes)) }}
+{{- fail "backup.offsite.driveBudgetBytes must be plain bytes, e.g. \"6442450944\" for 6Gi: the job does not parse Gi suffixes" }}
+{{- end }}
+{{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.offsite.driveMinFreeBytes)) }}
+{{- fail "backup.offsite.driveMinFreeBytes must be plain bytes, e.g. \"4294967296\" for 4Gi: the job does not parse Gi suffixes" }}
+{{- end }}
+{{- if lt (int .Values.backup.offsite.keep) 1 }}
+{{- fail "backup.offsite.keep must be at least 1" }}
+{{- end }}
+# Copies the newest world archives from the backup claim to the owner's Drive,
+# encrypted client-side. The claim is mounted read-only: this job can read the
+# archives and cannot change or remove one. The copy logic and its guards are in
+# scripts/backup-offsite.sh.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "backupOffsite.name" . }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.backup.offsite.schedule | quote }}
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A finished Job is cleaned after two days so one old failure cannot pin
+      # kube_job_failed while later runs succeed.
+      ttlSecondsAfterFinished: 172800
+      # One retry, not more: a rerun repeats the same guards, and a run that
+      # keeps failing should be visible rather than retried into quota use.
+      backoffLimit: 1
+      # A wedged transfer would otherwise hold concurrencyPolicy Forbid and
+      # suppress every later run. Generous against a first-run upload of two
+      # archives over a home uplink.
+      activeDeadlineSeconds: 14400
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "backupOffsite.name" . }}
+          # Only the publish step talks to the API server; the sync step holds
+          # the Drive credentials and carries no cluster token.
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 2000
+            fsGroup: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          # The node set the archive claim can attach to, taken from the
+          # server's own values like the backup job's, because the claim is
+          # ReadWriteOnce and a job pinned elsewhere would sit in
+          # ContainerCreating until its deadline.
+          affinity:
+            nodeAffinity:
+{{- toYaml (index .Values "minecraft-bedrock" "affinity" "nodeAffinity") | nindent 14 }}
+          initContainers:
+            # An init container so publish cannot start until the copies have
+            # been checked: a freshness number must never advance for a copy
+            # that did not land.
+            - name: sync
+              image: {{ .Values.backup.offsite.image }}
+              resources:
+{{- toYaml .Values.backup.offsite.resources | nindent 16 }}
+              env:
+                # rclone rewrites its config when it refreshes the Drive token
+                # and the secret mount is read-only, so the config is copied
+                # to scratch first.
+                - name: RCLONE_CONFIG
+                  value: /tmp/rclone.conf
+                - name: RESULT_DIR
+                  value: /result
+                # Bounded chunk buffers rather than the 8M-per-transfer
+                # default growing with the archive, so the memory limit is not
+                # what decides whether a large archive gets copied.
+                - name: RCLONE_DRIVE_CHUNK_SIZE
+                  value: 64M
+                - name: BACKUP_JOB
+                  value: {{ include "backupOffsite.name" . }}
+                - name: SRC
+                  value: /backup
+                - name: DEST
+                  value: "offsite-drive-crypt:world"
+                # The raw remote, for sizing the whole folder against the
+                # budget; the account root, for its free space.
+                - name: DRIVE_RAW
+                  value: "offsite-drive:jdwlabs-offsite"
+                - name: DRIVE_ROOT
+                  value: "offsite-drive:"
+                - name: KEEP
+                  value: {{ .Values.backup.offsite.keep | quote }}
+                - name: DRIVE_BUDGET_BYTES
+                  value: {{ .Values.backup.offsite.driveBudgetBytes | quote }}
+                - name: DRIVE_MIN_FREE_BYTES
+                  value: {{ .Values.backup.offsite.driveMinFreeBytes | quote }}
+                - name: MIN_BYTES
+                  value: {{ .Values.backup.minBytes | quote }}
+                - name: MAX_AGE_SECONDS
+                  value: {{ .Values.backup.offsite.maxAgeSeconds | quote }}
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  cp /rclone-offsite/drive.conf "$RCLONE_CONFIG"
+                  exec /scripts/backup-offsite.sh
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+                  readOnly: true
+                - name: rclone-offsite
+                  mountPath: /rclone-offsite
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                - name: result
+                  mountPath: /result
+          containers:
+            # Publishes the platform's job-output freshness contract into one
+            # ConfigMap, only for a copy that verified, so a failing run keeps
+            # its last good value and ages into the stale alert instead of
+            # being overwritten or silenced.
+            - name: publish
+              image: {{ .Values.backup.image }}
+              resources:
+                requests:
+                  memory: 64Mi
+                  cpu: 10m
+                limits:
+                  memory: 128Mi
+                  cpu: 100m
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: METRICS_CM
+                  value: {{ include "backupOffsite.metricsConfigMap" . }}
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
+                  # Prometheus rejects a whole scrape on one malformed line, so
+                  # anything that is not a plain numeric sample fails the run
+                  # rather than being published.
+                  LINE='^[a-z_]+\{([a-z_]+="[A-Za-z0-9_-]+")(,[a-z_]+="[A-Za-z0-9_-]+")*\} [0-9]+$'
+                  # A run that refused or failed has no new freshness line, and
+                  # replacing the key with just the gauges would erase the last
+                  # good one, so whichever half this run did not produce is
+                  # carried over from what is published now. A missing
+                  # ConfigMap is the first run, not an error.
+                  old="$(kubectl get configmap "$METRICS_CM" -n "$NS" -o 'jsonpath={.data.offsite\.prom}' 2>/dev/null)" || old=""
+                  if [ -s /result/world.prom ]; then
+                    fresh="$(cat /result/world.prom)"
+                  else
+                    fresh="$(printf '%s\n' "$old" | grep '^backup_' || true)"
+                  fi
+                  if [ -s /result/world.gauges ]; then
+                    gauges="$(cat /result/world.gauges)"
+                  else
+                    gauges="$(printf '%s\n' "$old" | grep '^offsite_' || true)"
+                  fi
+                  if [ -n "$fresh" ]; then
+                    body="$(printf '%s\n%s\n' "$fresh" "$gauges" | grep -v '^$')"
+                    if printf '%s\n' "$body" | grep -Ev "$LINE" >&2; then
+                      echo "FATAL: unparseable metrics above; not publishing" >&2
+                      exit 1
+                    fi
+                    patch="$(jq -cn --arg v "$body" '{data: {"offsite.prom": ($v + "\n")}}')"
+                    kubectl get configmap "$METRICS_CM" -n "$NS" >/dev/null 2>&1 \
+                      || kubectl create configmap "$METRICS_CM" -n "$NS"
+                    kubectl patch configmap "$METRICS_CM" -n "$NS" --type merge -p "$patch"
+                    echo "published freshness metrics"
+                  fi
+                  if [ -s /result/failed ]; then
+                    echo "off-site copy recorded failures:" >&2
+                    cat /result/failed >&2
+                    exit 1
+                  fi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: result
+                  mountPath: /result
+                  readOnly: true
+                # Not the sync step's /tmp, which holds the credentials.
+                - name: publish-tmp
+                  mountPath: /tmp
+                - name: api-token
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: {{ include "backupOffsite.scriptConfigMap" . }}
+                defaultMode: 0555
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ include "backup.name" . }}
+                readOnly: true
+            - name: rclone-offsite
+              secret:
+                secretName: {{ .Values.backup.offsite.secretName }}
+            - name: tmp
+              emptyDir: {}
+            - name: result
+              emptyDir: {}
+            - name: publish-tmp
+              emptyDir: {}
+            # Mounted by hand because the pod opts out of the default token:
+            # the sync step must not carry one.
+            - name: api-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      expirationSeconds: 3600
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - key: ca.crt
+                          path: ca.crt
+                  - downwardAPI:
+                      items:
+                        - path: namespace
+                          fieldRef:
+                            fieldPath: metadata.namespace
+{{- end }}
