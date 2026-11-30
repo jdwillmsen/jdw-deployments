@@ -702,7 +702,7 @@ crew:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew-control
-      tag: "1.42.0"
+      tag: "1.46.1"
       pullPolicy: IfNotPresent
     port: 8080
     logLevel: info
