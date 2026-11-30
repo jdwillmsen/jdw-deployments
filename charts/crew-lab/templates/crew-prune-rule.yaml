@@ -1,0 +1,30 @@
+{{- if and .Values.crew.enabled .Values.crew.control.enabled .Values.crew.control.metrics.enabled .Values.crew.control.pruneAlert.enabled }}
+# crew-control prunes its append-only tables once a day. On 2026-11-29 the
+# event prune hit a statement timeout and logged `event_prune_failed`, which
+# nothing watched, leaving 4,267 rows past retention. The service now retries
+# a failed pass after an hour and exports the outcome; this rule pages when
+# the retry fails too.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crew-control-prune
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: crew-control-prune
+      rules:
+        - alert: JdwillmsenCrewControlPruneFailing
+          expr: crew_prune_last_run_ok{namespace="{{ .Release.Namespace }}"} == 0
+          for: {{ .Values.crew.control.pruneAlert.for }}
+          labels:
+            severity: warning
+            namespace: {{ .Release.Namespace }}
+          annotations:
+            summary: crew-control retention prune is failing
+            description: >-
+              The latest {{ "{{ $labels.table }}" }} prune pass failed and has kept failing for
+              {{ .Values.crew.control.pruneAlert.for }}, so rows past retention are piling up. Read the
+              crew-control log for `{{ "{{ $labels.table }}" }}_prune_failed`; a timeout means
+              the delete outgrew its budget (internal/prune defaults) or the database is
+              overloaded.
+{{- end }}

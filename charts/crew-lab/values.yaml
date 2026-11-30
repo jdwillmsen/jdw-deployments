@@ -739,6 +739,13 @@ crew:
       enabled: true
       fraction: 0.5
       for: 10m
+    # Pages when the daily retention prune of crew-control's database tables
+    # (events, work queue, position replay) keeps failing. A failed pass
+    # retries after an hour, so `for` must outlast that retry. Needs a
+    # crew-control image that exports crew_prune_*; until then it cannot fire.
+    pruneAlert:
+      enabled: true
+      for: 2h
     # Two people today. An id is fixed for life: it names the invite file, the
     # passkeys and the work each operator queues. Ids match
     # ^[a-z][a-z0-9-]{1,15}$. Rendered inline into the Deployment, never a
