@@ -211,10 +211,11 @@ minecraft-bedrock:
   # corrupts during migration -- downtime traded for silent data loss, which is
   # the wrong way round.
   #
-  # talos-4h8-zy6 because that is where the volume already is, so adopting this
-  # costs no migration. It is also the node the scheduler prefers on its own:
-  # measured 2026-08-31, LeastAllocated scores it 65.4 against talos-lx0-6a4's
-  # 47.6, since lx0-6a4 sits at ~20% free CPU.
+  # talos-lx0-6a4 because its Proxmox host is the stable one. The previous
+  # node's host hard-hung repeatedly and each watchdog reset was a hard crash of
+  # the world's node; lx0-6a4 is also the only other worker with memory for a
+  # 4Gi request. Changing this value is a one-off volume migration: scale the
+  # StatefulSet to zero and wait for its VolumeAttachment to go before syncing.
   #
   # Revisit when the world moves off democratic-csi to the official TrueNAS CSI
   # driver -- the migration hazard is that driver's, not Kubernetes'.
@@ -226,7 +227,7 @@ minecraft-bedrock:
               - key: kubernetes.io/hostname
                 operator: In
                 values:
-                  - talos-4h8-zy6
+                  - talos-lx0-6a4
 
   minecraftServer:
     eula: "TRUE"
