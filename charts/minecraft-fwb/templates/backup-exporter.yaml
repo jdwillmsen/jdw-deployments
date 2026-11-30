@@ -165,51 +165,65 @@ spec:
                 echo "backup_exporter_start_time_seconds{${L}} ${STARTED}"
               }
 
+              # httpd runs as a child and the shell stays PID 1. The kernel
+              # drops a signal that has no handler when it is sent to a PID
+              # namespace's init from inside it, so a refresh loop that ran
+              # beside a PID 1 httpd could not stop it: `kill 1` returned 0,
+              # the pod stayed Ready serving a frozen payload, and the stale
+              # alerts then fired for a healthy backup. Pod shutdown also
+              # always waited out the grace period, since httpd as PID 1 has
+              # no SIGTERM handler either.
+              #
+              # With the shell as PID 1 either half dying ends the container:
+              # httpd exiting ends the loop below, and the loop failing under
+              # set -e ends the shell, which is the container.
+              #
+              # The .txt suffix is load-bearing: it is what makes busybox httpd
+              # send text/plain, with no MIME configuration to get wrong.
+              httpd -f -v -p "$PORT" -h "$OUT" &
+              HTTPD=$!
+              trap 'kill "$HTTPD" 2>/dev/null; exit 0' TERM INT
+
               # Copied out of the ConfigMap mount rather than served from it.
               # The mount is a symlink farm that kubelet swaps atomically on
               # update, and serving a static file avoids depending on how the
               # web server treats those symlinks.
               #
-              # The refresher runs beside httpd, not in front of it, so its
-              # death is not by itself the container's. Under set -e one failed
-              # read would end it silently while httpd carried on serving the
-              # last file it wrote — and a frozen timestamp still parses, so
-              # the scrape stays green and the pod stays Ready with nothing
-              # behind it alive. Staleness would eventually catch that, hours
-              # later, having reported the pod healthy throughout.
-              #
-              # So a blip is tolerated and an exit is fatal: the copy may fail
-              # without ending the loop, and whatever does end the loop takes
-              # PID 1 — httpd, and therefore the pod — down with it, where a
-              # restart is visible.
-              (
-                trap 'kill 1' EXIT
-                while true; do
-                  if [ -s "$SRC" ]; then
-                    { cat "$SRC" && state 1; } > "$OUT/.metrics.tmp" 2>/dev/null || :
-                  else
-                    { zeros && state 0; } > "$OUT/.metrics.tmp" 2>/dev/null || :
-                  fi
-                  # Never publish a half-written payload: Prometheus rejects
-                  # the whole scrape on one malformed line.
-                  #
-                  # The state gauge is written last and both branches are
-                  # &&-chained, so a payload carrying it is one whose contract
-                  # gauges were written in full. A non-empty test is not enough
-                  # any more: a source read that died partway would still leave
-                  # bytes behind, and publishing a payload with the state gauge
-                  # missing reads as a producer that never adopted it — which
-                  # would quietly restore the very ambiguity it removes.
-                  if grep -q '^backup_state_reported{' "$OUT/.metrics.tmp" 2>/dev/null; then
-                    mv "$OUT/.metrics.tmp" "$OUT/metrics.txt"
-                  fi
-                  sleep "$REFRESH_SECONDS"
+              # A blip is tolerated and an exit is fatal: the copy may fail
+              # without ending the loop, but a failure to publish ends the
+              # shell and so the container, where a restart is visible.
+              while kill -0 "$HTTPD" 2>/dev/null; do
+                if [ -s "$SRC" ]; then
+                  { cat "$SRC" && state 1; } > "$OUT/.metrics.tmp" 2>/dev/null || :
+                else
+                  { zeros && state 0; } > "$OUT/.metrics.tmp" 2>/dev/null || :
+                fi
+                # Never publish a half-written payload: Prometheus rejects
+                # the whole scrape on one malformed line.
+                #
+                # The state gauge is written last and both branches are
+                # &&-chained, so a payload carrying it is one whose contract
+                # gauges were written in full. A non-empty test is not enough
+                # any more: a source read that died partway would still leave
+                # bytes behind, and publishing a payload with the state gauge
+                # missing reads as a producer that never adopted it -- which
+                # would quietly restore the very ambiguity it removes.
+                if grep -q '^backup_state_reported{' "$OUT/.metrics.tmp" 2>/dev/null; then
+                  mv "$OUT/.metrics.tmp" "$OUT/metrics.txt"
+                fi
+                # Slept a second at a time, each backgrounded and waited on:
+                # the TERM trap then runs at once instead of after a sleep
+                # that outlasts the grace period, and httpd's death is seen
+                # within a second instead of a whole refresh interval later.
+                n=0
+                while [ "$n" -lt "$REFRESH_SECONDS" ] && kill -0 "$HTTPD" 2>/dev/null; do
+                  sleep 1 &
+                  wait $!
+                  n=$((n + 1))
                 done
-              ) &
-
-              # The .txt suffix is load-bearing: it is what makes busybox httpd
-              # send text/plain, with no MIME configuration to get wrong.
-              exec httpd -f -v -p "$PORT" -h "$OUT"
+              done
+              echo "FATAL: httpd exited" >&2
+              exit 1
           readinessProbe:
             httpGet:
               path: /metrics.txt

@@ -140,4 +140,72 @@ MAX_AGE_SECONDS="not-a-number" run_exporter
 grep -q "FATAL: MAX_AGE_SECONDS" "$work/last-stderr" || fail "bad budget: expected a fatal error, got:"$'\n'"$(cat "$work/last-stderr")"
 echo "  ok: an unformattable budget stops the exporter rather than poisoning the scrape"
 
+# The watchdog. The shell must stay PID 1 with httpd as a child, so that either
+# half dying ends the container and a pod stop does not wait out the grace
+# period. (A PID 1 httpd cannot be killed from inside its own PID namespace,
+# which is what made the old `kill 1` a no-op; the stub below cannot show that,
+# so what is asserted is the shape that avoids it.)
+await_exit() { # pid seconds -> returns 0 once the pid is gone
+  local i=0
+  while kill -0 "$1" 2>/dev/null; do
+    [ "$i" -ge $(($2 * 20)) ] && return 1
+    sleep 0.05
+    i=$((i + 1))
+  done
+}
+start_exporter() {
+  rm -f "$out/metrics.txt" "$out/.metrics.tmp" "$state/metrics.txt"
+  env PATH="$work/bin:$PATH" BACKUP_JOB=fwb-prd-backup MAX_AGE_SECONDS=172800 \
+      REFRESH_SECONDS="${REFRESH_SECONDS:-300}" PORT=9100 bash "$work/exporter.sh" >"$work/last-stderr" 2>&1 &
+  runner=$!
+  local i=0
+  while [ ! -f "$out/metrics.txt" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+  [ -f "$out/metrics.txt" ] || fail "watchdog: the exporter never published"
+}
+
+# httpd dying takes the container down, non-zero.
+cat > "$work/bin/httpd" <<'SHIM'
+#!/usr/bin/env bash
+echo $$ > "$HTTPD_PID_FILE"
+exec sleep 600
+SHIM
+export HTTPD_PID_FILE="$work/httpd.pid"
+start_exporter
+httpd_pid="$(cat "$HTTPD_PID_FILE")"
+kill "$httpd_pid"
+await_exit "$runner" 5 || { kill -9 "$runner" 2>/dev/null; fail "watchdog: httpd died and the exporter kept running"; }
+rc=0; wait "$runner" || rc=$?
+[ "$rc" -ne 0 ] || fail "watchdog: httpd died but the exporter exited 0"
+grep -q "FATAL: httpd exited" "$work/last-stderr" || fail "watchdog: httpd's death was not reported"
+echo "  ok: httpd dying ends the container with a failure"
+
+# The refresh loop failing takes the container down, and httpd with it.
+cat > "$work/bin/mv" <<'SHIM'
+#!/usr/bin/env bash
+[ -e "$MV_FAIL_FILE" ] && exit 1
+exec /bin/mv "$@"
+SHIM
+chmod +x "$work/bin/mv"
+export MV_FAIL_FILE="$work/mv-fail"
+rm -f "$MV_FAIL_FILE"
+REFRESH_SECONDS=1 start_exporter
+httpd_pid="$(cat "$HTTPD_PID_FILE")"
+touch "$MV_FAIL_FILE"
+await_exit "$runner" 6 || { kill -9 "$runner" 2>/dev/null; kill "$httpd_pid" 2>/dev/null; fail "watchdog: the loop failed and the exporter kept running"; }
+rc=0; wait "$runner" || rc=$?
+[ "$rc" -ne 0 ] || fail "watchdog: the loop failed but the exporter exited 0"
+kill "$httpd_pid" 2>/dev/null || true
+rm -f "$work/bin/mv" "$MV_FAIL_FILE"
+echo "  ok: the refresh loop failing ends the container with a failure"
+
+# A stop signal ends it promptly and cleanly, and leaves no httpd behind.
+start_exporter
+httpd_pid="$(cat "$HTTPD_PID_FILE")"
+kill -TERM "$runner"
+await_exit "$runner" 3 || { kill -9 "$runner" 2>/dev/null; fail "watchdog: SIGTERM did not stop the exporter promptly"; }
+rc=0; wait "$runner" || rc=$?
+[ "$rc" -eq 0 ] || fail "watchdog: SIGTERM exited $rc, expected 0"
+await_exit "$httpd_pid" 3 || fail "watchdog: httpd outlived the exporter"
+echo "  ok: SIGTERM stops the exporter and httpd promptly"
+
 echo "all backup exporter cases passed"
