@@ -1711,13 +1711,13 @@ agent:
 # The pinning itself lives in server.properties on the world PVC, not here:
 #
 #   transport=nethernet
-#   server-udp-ports=192.168.1.87:31160-31179:31160-31179
+#   server-udp-ports=<WAN address>:19160-19179:31160-31179
 #
 # The itzg image has no property mapping for either key (checked against
 # /etc/bds-property-definitions.json in 2026.8.2), so the chart cannot set
-# them and this block only opens the matching way in. The node literal is the
-# one this server is pinned to by affinity above; it has to be the address
-# clients dial, not the pod's.
+# them and this block only opens the matching way in. The address is the WAN
+# one remote clients reach through the gateway and the HAProxy VM's DNAT, not a
+# node's or the pod's (docs/minecraft-nethernet-public-route.md).
 #
 # Count matches minecraftServer.maxPlayers: one UDP port per connected
 # client. Widen both together.
@@ -1735,11 +1735,10 @@ netherNet:
   # apiserver). The two cannot be the same number while both Services exist.
   signalingNodePort: 31134
 
-  # The node address clients dial, and the one the server advertises in its ICE
-  # candidates (server-udp-ports in server.properties). The bots, agent and
-  # join probe build their http://host:port address from this and
-  # signalingNodePort.
-  clientHost: 192.168.1.87
+  # The LAN node address the bots, agent and join probe dial, as
+  # http://host:signalingNodePort. Any node answers (externalTrafficPolicy
+  # Cluster); this is the server's own so a dead other node cannot cut it off.
+  clientHost: 192.168.1.163
 
   gameplayPorts:
     start: 31160
@@ -1770,7 +1769,7 @@ netherNet:
   probe:
     enabled: true
     interval: 30s
-    target: 192.168.1.87:31134
+    target: 192.168.1.163:31134
     blackboxHost: platform-blackbox-exporter-prometheus-blackbox-exporter.monitoring.svc.cluster.local:9115
 
 # Asks whether a client can still start a session, which is the one question
