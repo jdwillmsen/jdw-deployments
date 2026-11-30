@@ -669,6 +669,57 @@ backup:
     # simply restate the schedule and double-page every failure.
     maxAgeSeconds: 172800
 
+  # Copies the newest archives to the owner's personal Google Drive, encrypted
+  # client-side with rclone crypt, so losing the NFS tier is not losing every
+  # copy of the world. It lives in this chart because the archives sit on a
+  # namespaced ReadWriteOnce claim that no other namespace can mount. Renders
+  # nothing while off: enabling is a reviewed change made after the Vault
+  # document exists and its ExternalSecret reads SecretSynced.
+  offsite:
+    enabled: false
+    # 05:10 UTC: the backup starts at 04:00 and can hold until 05:00 at its
+    # deadline, and the census runs at 05:40, so this sits between them with
+    # the archive final. The map checks' 03:00-06:59 skip window covers it.
+    schedule: "10 5 * * *"
+    # Pinned by digest: it holds the Drive credentials.
+    image: rclone/rclone:1.74.4@sha256:c61954aaa32328a5486715dd063a81c7879f5195ad3505cd362deddd509dc4a1
+    # Newest archives kept off-site: the latest world plus one to fall back to
+    # if the latest is bad.
+    keep: 2
+    # Secret holding the rclone config (key drive.conf), rendered from Vault
+    # kv `vaultKey`, property `vaultProperty`. It defines offsite-drive (type
+    # drive, scope drive.file) and offsite-drive-crypt (crypt over
+    # offsite-drive:jdwlabs-offsite).
+    secretName: rclone-offsite-drive
+    vaultKey: rclone-offsite
+    vaultProperty: drive_conf
+    # Plain bytes, as with retention.budgetBytes: the job does not parse Gi.
+    # 6 GiB for the whole jdwlabs-offsite folder, which also holds the database
+    # dumps: two archives (~0.9 GB each), about 1.2 GB of dumps, and room for
+    # the extra archive held while a new one lands.
+    driveBudgetBytes: "6442450944"
+    # Free space the account must still have after an upload, so this job can
+    # never be why the owner's other Drive data stops saving.
+    driveMinFreeBytes: "4294967296"
+    # A daily run plus the archive's age when picked, plus a day of slack.
+    maxAgeSeconds: 129600
+    exporter:
+      # 9101 is the backup exporter, 9102 the census exporter, 9103 the join
+      # probe's; this one takes 9104.
+      port: 9104
+      interval: 60s
+      refreshSeconds: 60
+    # The namespace quota caps limits.cpu, so every container sets one and the
+    # job's 500m peak stays well inside what the backup (1 cpu) leaves free by
+    # the time this runs.
+    resources:
+      requests:
+        memory: 128Mi
+        cpu: 50m
+      limits:
+        memory: 512Mi
+        cpu: 500m
+
 versionCheck:
   # Bedrock clients only connect within a narrow protocol window of their own
   # build. minecraftServer.version above tracks LATEST, but that only gets
@@ -1791,7 +1842,8 @@ joinProbe:
   # in minutes rather than by the first player who tries.
   interval: 1m
 
-  # 9101 is the backup exporter, 9102 the census exporter.
+  # 9101 is the backup exporter, 9102 the census exporter, 9104 the
+  # off-site copy's exporter.
   port: 9103
 
   # The protocol number the handshake announces. Empty means "whatever the
@@ -1975,6 +2027,8 @@ scheduledRestart:
   #
   #   backup        04:00, activeDeadlineSeconds 3600 -- can hold the save
   #                 until 05:00
+  #   offsite copy  05:10, activeDeadlineSeconds 14400 -- reads the archive
+  #                 claim only; it never touches the server
   #   census        05:40
   #   version-check hourly, timeoutSeconds 1500 -- its 16:00 run can be
   #                 restarting the server until 16:25
@@ -2770,8 +2824,8 @@ map:
       digest: ""
 
     # Hourly at twenty past, UTC, through the hours the map is itself. Left
-    # out: 03:00 to 06:59, which holds the backup (04:00), the census (05:40)
-    # and both of the map's quiet windows, and 16:00 to 16:59, which holds the
+    # out: 03:00 to 06:59, which holds the backup (04:00), the off-site copy
+    # (05:10), the census (05:40) and both of the map's quiet windows, and 16:00 to 16:59, which holds the
     # daily restart (16:40) and the warning before it. A check that ran into
     # either would report a map that is behaving as intended as broken.
     schedule: "20 0-2,7-15,17-23 * * *"
