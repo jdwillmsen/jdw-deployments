@@ -37,11 +37,11 @@ sed -i "s|^OUT=/run/metrics$|OUT=$out|; s|^SRC=/run/state/metrics.txt$|SRC=$stat
 grep -q "^OUT=$out\$" "$work/exporter.sh" || fail "could not redirect the exporter's output path"
 grep -q "^SRC=$state/metrics.txt\$" "$work/exporter.sh" || fail "could not redirect the exporter's state path"
 
-# The script ends in `exec httpd`, so the stub is what keeps the process alive
-# while the refresh loop beside it writes the first payload.
+# The stub is what keeps httpd "alive" while the refresh loop writes the first
+# payload; exec so that stopping it leaves no orphaned sleep behind.
 cat > "$work/bin/httpd" <<'SHIM'
 #!/usr/bin/env bash
-sleep 60
+exec sleep 60
 SHIM
 chmod +x "$work/bin/httpd"
 
@@ -52,7 +52,7 @@ run_exporter() {
   env PATH="$work/bin:$PATH" \
       BACKUP_JOB="${BACKUP_JOB:-fwb-prd-backup}" \
       MAX_AGE_SECONDS="${MAX_AGE_SECONDS:-172800}" \
-      REFRESH_SECONDS=300 PORT=9100 \
+      REFRESH_SECONDS="${REFRESH_SECONDS-300}" PORT=9100 \
       bash "$work/exporter.sh" >"$work/last-stderr" 2>&1 &
   runner=$!
   while [ "$i" -lt 60 ]; do
@@ -132,6 +132,15 @@ run_exporter
 echo "  ok: a payload whose state gauge is missing is never published"
 rm -f "$work/bin/cat"
 
+# The refresh interval is guarded the same way: a value the loop cannot compare
+# would make it spin without sleeping.
+for bad in "60s" "0" ""; do
+  REFRESH_SECONDS="$bad" run_exporter
+  [ -f "$out/metrics.txt" ] && fail "bad interval '$bad': the exporter published instead of refusing to start"
+  grep -q "FATAL: REFRESH_SECONDS" "$work/last-stderr" || fail "bad interval '$bad': expected a fatal error, got:"$'\n'"$(cat "$work/last-stderr")"
+done
+echo "  ok: an unusable refresh interval stops the exporter rather than spinning"
+
 # The startup guard, which the state gauge now sits behind: a budget that
 # cannot be formatted would reject the whole scrape, so the pod refuses to
 # start instead of serving a payload Prometheus will drop.
@@ -154,12 +163,12 @@ await_exit() { # pid seconds -> returns 0 once the pid is gone
   done
 }
 start_exporter() {
-  rm -f "$out/metrics.txt" "$out/.metrics.tmp" "$state/metrics.txt"
+  rm -f "$out/metrics.txt" "$out/.metrics.tmp" "$state/metrics.txt" "$HTTPD_PID_FILE"
   env PATH="$work/bin:$PATH" BACKUP_JOB=fwb-prd-backup MAX_AGE_SECONDS=172800 \
       REFRESH_SECONDS="${REFRESH_SECONDS:-300}" PORT=9100 bash "$work/exporter.sh" >"$work/last-stderr" 2>&1 &
   runner=$!
   local i=0
-  while [ ! -f "$out/metrics.txt" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+  while { [ ! -f "$out/metrics.txt" ] || [ ! -s "$HTTPD_PID_FILE" ]; } && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
   [ -f "$out/metrics.txt" ] || fail "watchdog: the exporter never published"
 }
 
