@@ -1,0 +1,36 @@
+{{- if .Values.worldVolumeAlert.enabled }}
+# Pages when the world volume is filling faster than anything normal does.
+#
+# On 2026-11-22 the claim went from 2.8 to 4.8 GiB in about 100 minutes and
+# filled; the only alert that spoke was the namespace's 80%-full one, after the
+# damage. The rate was in the metrics the whole time with nothing reading it.
+#
+# The projection is deliberately short (a half hour of samples, two hours
+# ahead): a slow leak is the job of a fullness alert, this one is for growth
+# that will not wait. Replayed over the 30 days before it was written, it was
+# true for one stretch -- that incident, 20 minutes in -- and silent for
+# everything else. The nightly backup only reads the claim, and the largest
+# fall in free space over any half hour outside the incident was 0.03 GiB.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-world-volume
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: minecraft-fwb-world-volume
+      rules:
+        - alert: JdwillmsenMinecraftWorldVolumeFillingFast
+          # Pinned to the server's own claim, not the namespace's: the backup,
+          # map and restore claims have their own, slower, shapes.
+          expr: |
+            max(predict_linear(kubelet_volume_stats_available_bytes{namespace="{{ .Release.Namespace }}", persistentvolumeclaim="datadir-{{ include "backup.serverStatefulSet" . }}-0"}[{{ .Values.worldVolumeAlert.window }}], {{ mul .Values.worldVolumeAlert.fullWithinHours 3600 }})) < 0
+          for: {{ .Values.worldVolumeAlert.for }}
+          labels:
+            severity: critical
+            namespace: {{ .Release.Namespace }}
+          annotations:
+            summary: "The Minecraft FWB world volume will be full within {{ .Values.worldVolumeAlert.fullWithinHours }} hours"
+            description: "At the rate of the last {{ .Values.worldVolumeAlert.window }} the world claim is full within {{ .Values.worldVolumeAlert.fullWithinHours }} hours. A full world volume stops the server and can corrupt the world. Find what is writing (a runaway log, a crash dump, a stuck backup copy) with `du -xh /data | sort -h | tail` in the server container, stop it, and raise the claim only if the data is legitimate. charts/minecraft-fwb/README.md, \"World volume filling fast\"."
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-volume-filling-fast"
+{{- end }}

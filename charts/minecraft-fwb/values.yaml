@@ -2936,6 +2936,15 @@ worldGuard:
     # the page up through the pod restarts that follow.
     loggedWindow: 30m
 
+# Pages when the world claim's free space is falling fast enough to run out
+# within fullWithinHours, projected from the last `window` of samples. Short on
+# purpose; see templates/world-volume-rule.yaml for the history it was tuned on.
+worldVolumeAlert:
+  enabled: true
+  window: 30m
+  fullWithinHours: 2
+  for: 5m
+
 worldIntegrity:
   enabled: true
 
