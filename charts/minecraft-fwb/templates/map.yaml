@@ -382,6 +382,11 @@ spec:
           # over a window twice that long that has to be 1: owed at every
           # scrape, not owed at some scrape. No `for`, because the window is
           # already in the expression.
+          #
+          # The bridge keeps the debt through the server's "previous save has
+          # not been completed" answer. Older bridges read it as a resume and
+          # cleared the gauge, so this never fired for the 2026-11-22 hold
+          # that filled the volume.
           expr: |
             min_over_time(mc_console_bridge_snapshot_resume_owed{namespace="{{ .Release.Namespace }}"}[10m]) == 1
           labels:
@@ -394,7 +399,12 @@ spec:
               server has not confirmed the resume for ten minutes. The bridge
               keeps retrying and refuses new snapshots meanwhile. Check the
               server log for "Changes to the world are resumed"; if it is
-              missing, run `save resume` from the console. The nightly backup
+              missing, run `save resume` from the console. "A previous save
+              has not been completed" is not a resume: the server says it
+              while a hold is still in force too (2026-11-22), which is why
+              the bridge keeps the debt on it. Once the server log shows saving
+              is on, restart the console-bridge container to clear the alert.
+              The nightly backup
               also resumes saving when it finishes. If the server is also not
               ready it is stuck mid-stop and ignores the console.
 {{- if .Values.holdWedgeWatchdog.enabled }} The
