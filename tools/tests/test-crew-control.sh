@@ -105,7 +105,9 @@ assert c["image"] == "ghcr.io/jdwillmsen/minecraft-crew-control:1.46.1", c["imag
 
 cpu = c["resources"]["limits"]["cpu"]
 milli = int(cpu[:-1]) if cpu.endswith("m") else int(float(cpu) * 1000)
-assert milli <= 50, f"crew-control limits.cpu is {cpu}, want <= 50m"
+# 150m: bursts throttled 29% of periods at 50m. The quota tier was raised
+# to cover it; a higher ceiling should come with a quota check.
+assert milli <= 150, f"crew-control limits.cpu is {cpu}, want <= 150m"
 
 svc = next(d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == "crew-control")
 assert svc["spec"]["type"] == "ClusterIP"
