@@ -701,8 +701,10 @@ backup:
     # Free space the account must still have after an upload, so this job can
     # never be why the owner's other Drive data stops saving.
     driveMinFreeBytes: "4294967296"
-    # A daily run plus the archive's age when picked, plus a day of slack.
-    maxAgeSeconds: 129600
+    # The backup's own budget (two nights) plus the four hours this job may
+    # run: the copy can only be as fresh as the archive it picked up, and a
+    # night skipped by the backup must not page twice.
+    maxAgeSeconds: 187200
     exporter:
       # 9101 is the backup exporter, 9102 the census exporter, 9103 the join
       # probe's; this one takes 9104.

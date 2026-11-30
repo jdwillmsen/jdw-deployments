@@ -1200,6 +1200,9 @@ encrypted client-side by rclone crypt, so Drive holds only ciphertext under
   `driveMinFreeBytes` is the free space the account must keep after the upload.
   Both are plain bytes. A run that would break either, or cannot read them,
   uploads nothing and fails.
+- **Same OAuth client**: under the `drive.file` scope the budget only counts
+  files the same OAuth client created, so the database dump job and this job
+  must share one `client_id`; both come from `kv/rclone-offsite` `drive_conf`.
 - **Success** is the copy listed at exactly the source size and at least
   `backup.minBytes`. Only then are files in `world/` outside the newest set
   deleted, permanently and by exact name; nothing outside `world/` is touched.

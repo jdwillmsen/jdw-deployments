@@ -28,7 +28,9 @@ render() { helm template minecraft-fwb-prd "$chart" --namespace jdwillmsen-prd -
 
 render > "$work/off.yaml"
 check "nothing off-site renders while the flag is off" "$(grep -c 'backup-offsite\|rclone-offsite-drive' "$work/off.yaml" || :)" 0
-render --set backup.offsite.enabled=true > "$work/on.yaml"
+# Unquoted, as a values file or --set would give it: the render-time guard has
+# to accept a plain integer, and the job must be handed exactly that.
+render --set backup.offsite.enabled=true --set backup.minBytes=1000000 > "$work/on.yaml"
 for kind in CronJob Deployment ExternalSecret ServiceMonitor; do
   [ "$(grep -c "^kind: $kind\$" "$work/on.yaml")" -gt "$(grep -c "^kind: $kind\$" "$work/off.yaml")" ] \
     || fail "enabling the flag does not render a $kind"
@@ -37,6 +39,10 @@ if render --set backup.offsite.enabled=true --set backup.offsite.driveBudgetByte
   fail "a budget with a Gi suffix was accepted"
 fi
 echo "ok: a budget with a Gi suffix is refused"
+if render --set backup.offsite.enabled=true --set-string backup.minBytes=100MB >/dev/null 2>&1; then
+  fail "a minBytes with a unit suffix was accepted"
+fi
+echo "ok: a minBytes with a unit suffix is refused"
 
 python3 -I - "$work" <<'PY'
 import sys, yaml
@@ -47,7 +53,9 @@ for d in yaml.safe_load_all(open(work + "/on.yaml")):
     if d["kind"] == "ConfigMap" and d["metadata"]["name"].endswith("-backup-offsite-script"):
         open(work + "/backup-offsite.sh", "w").write(d["data"]["backup-offsite.sh"])
     if d["kind"] == "CronJob" and d["metadata"]["name"].endswith("-backup-offsite"):
-        open(work + "/image", "w").write(d["spec"]["jobTemplate"]["spec"]["template"]["spec"]["initContainers"][0]["image"])
+        c = d["spec"]["jobTemplate"]["spec"]["template"]["spec"]["initContainers"][0]
+        open(work + "/image", "w").write(c["image"])
+        open(work + "/minbytes", "w").write([e["value"] for e in c["env"] if e["name"] == "MIN_BYTES"][0])
 PY
 [ -s "$work/backup-offsite.sh" ] || fail "the chart does not ship the off-site script"
 cmp -s "$work/backup-offsite.sh" "$chart/scripts/backup-offsite.sh" || fail "the shipped ConfigMap differs from scripts/backup-offsite.sh"
@@ -111,7 +119,7 @@ run() {
     -e SRC=/w/data/backup -e DEST=offsite-drive-crypt:world \
     -e DRIVE_RAW=offsite-drive:jdwlabs-offsite -e DRIVE_ROOT=offsite-drive: \
     -e KEEP=2 -e DRIVE_BUDGET_BYTES="${BUDGET:-100000000}" \
-    -e DRIVE_MIN_FREE_BYTES="${MIN_FREE:-1000}" -e MIN_BYTES=1000000 \
+    -e DRIVE_MIN_FREE_BYTES="${MIN_FREE:-1000}" -e MIN_BYTES="$(cat "$work/minbytes")" \
     -e MAX_AGE_SECONDS=129600 -e BACKUP_JOB=minecraft-fwb-prd-backup-offsite \
     "$IMG" /w/backup-offsite.sh > "$work/last.log" 2>&1
 }
@@ -164,4 +172,20 @@ run
 check "the next honest run records no failure" "$(failed)" 0
 check "it replaces the short copy and expires the oldest" "$(remote)" \
   "fwb-20261201T040059Z.tar.gz fwb-20261201T040059Z.tar.gz.meta fwb-20261202T040059Z.tar.gz fwb-20261202T040059Z.tar.gz.meta "
+
+# The source shrinks to one archive (a restore, a bad retention run): the
+# off-site set must not lose anything it cannot replace.
+find "$SRC" -name 'fwb-2026120[1]*' -delete
+find "$SRC" \( -name 'fwb-2026112*' -o -name 'fwb-2026113*' \) -delete
+run
+check "a source with fewer than KEEP archives deletes nothing off-site" "$(remote | wc -w | tr -d ' ')" 4
+check "the shrink is not a failure" "$(failed)" 0
+
+# The source is older than what is off-site: nothing newer off-site may go.
+rm -f "$SRC"/fwb-20261202*
+archive 20261128T040059Z 2000000
+archive 20261129T040059Z 2000000
+run
+check "an older source keeps the newer off-site copies" "$(rc lsf offsite-drive-crypt:world | grep -c '^fwb-2026120[12]T040059Z.tar.gz$')" 2
+check "an older source expires nothing" "$(grep -c 'expired' "$work/last.log" || :)" 0
 echo "all backup-offsite checks passed"
