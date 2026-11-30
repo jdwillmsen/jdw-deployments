@@ -5,6 +5,9 @@
 {{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.offsite.driveMinFreeBytes)) }}
 {{- fail "backup.offsite.driveMinFreeBytes must be plain bytes, e.g. \"4294967296\" for 4Gi: the job does not parse Gi suffixes" }}
 {{- end }}
+{{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.minBytes)) }}
+{{- fail "backup.minBytes must be plain bytes, e.g. \"104857600\": the off-site job compares it as an integer" }}
+{{- end }}
 {{- if lt (int .Values.backup.offsite.keep) 1 }}
 {{- fail "backup.offsite.keep must be at least 1" }}
 {{- end }}
@@ -68,6 +71,8 @@ spec:
                 # rclone rewrites its config when it refreshes the Drive token
                 # and the secret mount is read-only, so the config is copied
                 # to scratch first.
+                - name: HOME
+                  value: /tmp
                 - name: RCLONE_CONFIG
                   value: /tmp/rclone.conf
                 - name: RESULT_DIR
@@ -213,12 +218,18 @@ spec:
             - name: rclone-offsite
               secret:
                 secretName: {{ .Values.backup.offsite.secretName }}
+            # In memory and bounded: this holds the crypt passwords and the
+            # refresh token, which must not reach the node's disk.
             - name: tmp
-              emptyDir: {}
+              emptyDir:
+                medium: Memory
+                sizeLimit: 16Mi
             - name: result
               emptyDir: {}
             - name: publish-tmp
-              emptyDir: {}
+              emptyDir:
+                medium: Memory
+                sizeLimit: 16Mi
             # Mounted by hand because the pod opts out of the default token:
             # the sync step must not carry one.
             - name: api-token
