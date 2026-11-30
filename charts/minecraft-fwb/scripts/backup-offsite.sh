@@ -168,24 +168,44 @@ sync_world() {
     } > "$RESULT_DIR/world.prom"
     note "world: $newest verified off-site, $nb bytes"
   fi
-  [ "$verified" = 1 ] || return 1
 
   # Expiry is permanent and named per file inside world/: nothing here can
   # reach the database dumps or anything else on the account, and a trashed
-  # copy would keep counting against the quota for 30 days. It only runs once
-  # the new copies verified, so a failed upload never costs an old copy.
-  held="$(names "$DEST" '*')" || { fail "world: cannot list $DEST"; return 1; }
-  # Space-joined, because the match below needs " name " with a space on both
-  # sides; a newline-joined list matches nothing and would delete everything.
-  keep="$items "
+  # copy would keep counting against the quota for 30 days. It runs only when
+  # the full set of KEEP archives verified, and removes only archive and meta
+  # names whose stamp is strictly older than the oldest wanted archive, so
+  # off-site can never fall below KEEP archives, and copies newer than the
+  # source's (a source that shrank or was restored from an older state) stay.
+  [ "$verified" = 1 ] || return 1
+  count="$(printf '%s\n' "$wanted" | wc -l | tr -d ' ')"
+  if [ "$count" != "$KEEP" ]; then
+    note "world: only $count of $KEEP archives at the source; not expiring anything"
+    return 0
+  fi
+  ostamp="$(printf '%s\n' "$wanted" | head -n 1 | sed 's/^fwb-\(.*\)\.tar\.gz$/\1/')"
+  held_a="$(names "$DEST" 'fwb-????????T??????Z.tar.gz')" || { fail "world: cannot list $DEST"; return 1; }
+  held_m="$(names "$DEST" 'fwb-????????T??????Z.tar.gz.meta')" || { fail "world: cannot list $DEST"; return 1; }
+  held="$held_a
+$held_m"
+  # Names carry no spaces; globbing off and newline-only splitting make a
+  # surprising name inert rather than expanded.
+  oldifs="$IFS"
+  IFS='
+'
+  set -f
   for n in $held; do
-    case "$keep" in
-      *" $n "*) ;;
-      *) rclone deletefile "$DEST/$n" --drive-use-trash=false \
-           || { fail "world: could not delete expired $n"; return 1; }
-         note "world: expired $n" ;;
-    esac
+    [ -n "$n" ] || continue
+    st="${n#fwb-}"
+    st="${st%%.*}"
+    lowest="$(printf '%s\n%s\n' "$st" "$ostamp" | sort | head -n 1)"
+    if [ "$lowest" = "$st" ] && [ "$st" != "$ostamp" ]; then
+      rclone deletefile "$DEST/$n" --drive-use-trash=false \
+        || { set +f; IFS="$oldifs"; fail "world: could not delete expired $n"; return 1; }
+      note "world: expired $n"
+    fi
   done
+  set +f
+  IFS="$oldifs"
 }
 
 sync_world || :
