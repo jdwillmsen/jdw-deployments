@@ -262,7 +262,7 @@ thing retention cannot prevent.
 `JdwillmsenMinecraftWorldVolumeFillingFast` fires when the server's data claim
 is projected to be full within two hours at the rate of the last half hour
 (`worldVolumeAlert`). The 2026-11-22 incident grew 2 GiB in 100 minutes; normal
-churn (backup, map snapshots) is under 0.05 GiB per hour. In the server
+churn (backup, map snapshots) is under 0.06 GiB per half hour. In the server
 container, `du -xh /data | sort -h | tail` names what is growing. Stop the
 writer first; raise the claim only if the data is wanted.
 

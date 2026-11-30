@@ -39,7 +39,29 @@ tests:
     alert_rule_test:
       - eval_time: 3m
         alertname: JdwillmsenMinecraftWorldVolumeFillingFast
+      - eval_time: 8m
+        alertname: JdwillmsenMinecraftWorldVolumeFillingFast
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: jdwillmsen-prd}
+            exp_annotations:
+              summary: "The Minecraft FWB world volume will be full within 2 hours"
+              description: "At the rate of the last 30m the world claim is full within 2 hours. A full world volume stops the server and can corrupt the world. Find what is writing (a runaway log, a crash dump, a stuck backup copy) with \`du -xh /data | sort -h | tail\` in the server container, stop it, and raise the claim only if the data is legitimate. charts/minecraft-fwb/README.md, \"World volume filling fast\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-volume-filling-fast"
       - eval_time: 40m
+        alertname: JdwillmsenMinecraftWorldVolumeFillingFast
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: jdwillmsen-prd}
+            exp_annotations:
+              summary: "The Minecraft FWB world volume will be full within 2 hours"
+              description: "At the rate of the last 30m the world claim is full within 2 hours. A full world volume stops the server and can corrupt the world. Find what is writing (a runaway log, a crash dump, a stuck backup copy) with \`du -xh /data | sort -h | tail\` in the server container, stop it, and raise the claim only if the data is legitimate. charts/minecraft-fwb/README.md, \"World volume filling fast\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-volume-filling-fast"
+  # A claim that fills and stays full keeps the page up, not a "resolved".
+  - interval: 1m
+    input_series:
+      - series: '$(sel "$pvc")'
+        values: '2147483648-20971520x90 0+0x90'
+    alert_rule_test:
+      - eval_time: 150m
         alertname: JdwillmsenMinecraftWorldVolumeFillingFast
         exp_alerts:
           - exp_labels: {severity: critical, namespace: jdwillmsen-prd}
@@ -55,7 +77,7 @@ tests:
     alert_rule_test:
       - eval_time: 120m
         alertname: JdwillmsenMinecraftWorldVolumeFillingFast
-  # Real churn: 25 MiB lost over half an hour (the largest seen in 30 days), then freed.
+  # Real churn: 25 MiB lost over half an hour (about the largest seen in 15 days), then freed.
   - interval: 1m
     input_series:
       - series: '$(sel "$pvc")'
