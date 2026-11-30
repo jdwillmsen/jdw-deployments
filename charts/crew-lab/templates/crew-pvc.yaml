@@ -1,6 +1,6 @@
 {{- if .Values.crew.enabled }}
 {{- $shared := false }}
-{{- range $unit := .Values.crew.units }}
+{{- range $unit := include "crew.units" $ | fromYamlArray }}
 {{- if $unit.sharedVolume }}
 {{- $shared = true }}
 {{- else }}

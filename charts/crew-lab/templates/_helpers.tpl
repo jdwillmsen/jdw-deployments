@@ -121,3 +121,19 @@ teleports out of: the pack would send the mender back every two seconds.
 {{- define "versionCheck.candidatePod" -}}
 {{ .Release.Name }}-version-check-candidate
 {{- end -}}
+
+{{- /*
+Every unit, lab and fwb-seed alike, ordered by id. Helm replaces a list from
+a later values file instead of merging it, so the fwb-seed unit lives under
+its own key and is merged here. Returned as YAML: include with fromYamlArray.
+*/}}
+{{- define "crew.units" -}}
+{{- $byId := dict -}}
+{{- range concat .Values.crew.units (.Values.crew.fwbSeedUnits | default list) -}}
+{{- if hasKey $byId .id -}}{{- fail (printf "crew unit %s is defined twice" .id) -}}{{- end -}}
+{{- $_ := set $byId .id . -}}
+{{- end -}}
+{{- $out := list -}}
+{{- range sortAlpha (keys $byId) -}}{{- $out = append $out (get $byId .) -}}{{- end -}}
+{{- toYaml $out -}}
+{{- end -}}

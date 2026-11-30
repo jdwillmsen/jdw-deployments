@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" > "$work/rendered.yaml"
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/rendered.yaml"
 
 python3 - "$work/rendered.yaml" <<'PY' || fail "the crew units are not rendered as expected"
 import json, sys, yaml
@@ -184,7 +184,7 @@ PY
 # unit given a squad fails too, and so does a mender with no home.
 for bad in "role=healer" "squad=alpha"; do
   if helm template crew-lab "$chart" --namespace jdwillmsen-prd -f "$chart/values.yaml" \
-      -f "$chart/values-prd.yaml" --set "crew.units[20].$bad" > "$work/bad.yaml" 2> "$work/bad.err"; then
+      -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" --set "crew.units[20].$bad" > "$work/bad.yaml" 2> "$work/bad.err"; then
     fail "crew-21 with $bad rendered"
   fi
 done
@@ -206,7 +206,7 @@ grep -q "within 200 blocks of the hub spawn" "$work/bad.err" || fail "a hub-sphe
 
 # A unit's replicas can be overridden alone, including to 0.
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" \
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" \
   --set crew.units[1].replicas=0 > "$work/scaled.yaml"
 python3 - "$work/scaled.yaml" <<'PY' || fail "per-unit replicas override is wrong"
 import sys, yaml

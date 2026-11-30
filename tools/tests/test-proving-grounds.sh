@@ -17,7 +17,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 helm template jdwillmsen-proving-grounds-prd "$test_chart" --namespace jdwillmsen-prd \
   -f "$test_chart/values.yaml" -f "$test_chart/values-prd.yaml" > "$work/test.yaml"
 helm template jdwillmsen-crew-lab-prd "$lab_chart" --namespace jdwillmsen-prd \
-  -f "$lab_chart/values.yaml" -f "$lab_chart/values-prd.yaml" > "$work/lab.yaml"
+  -f "$lab_chart/values.yaml" -f "$lab_chart/values-prd.yaml" -f "$lab_chart/values-fwb-seed-unit.yaml" > "$work/lab.yaml"
 helm template jdwillmsen-minecraft-fwb-prd "$fwb_chart" --namespace jdwillmsen-prd \
   -f "$fwb_chart/values.yaml" -f "$fwb_chart/values-prd.yaml" \
   -f "$fwb_chart/values-console-bridge.yaml" -f "$fwb_chart/values-map-pack.yaml" > "$work/fwb.yaml"

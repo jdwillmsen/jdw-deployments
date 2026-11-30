@@ -284,7 +284,7 @@ data:
   # instead; its bread and cobblestone still come from here, but are given
   # rather than put in a slot, which could hold a piece of the kit.
   equip.mcfunction: |
-    {{- range $unit := .Values.crew.units }}
+    {{- range $unit := include "crew.units" $ | fromYamlArray }}
     {{- if include "crew.onLab" $unit }}
     {{- $n := $unit.name | quote }}
     {{- $lab := include "crew.labRole" $unit }}
@@ -375,7 +375,7 @@ data:
   # a fill places stone into the air a unit stands in, which sealed miners into
   # their own tunnels ("no path to the chest").
   restock.mcfunction: |
-    {{- range $unit := .Values.crew.units }}
+    {{- range $unit := include "crew.units" $ | fromYamlArray }}
     {{- /* A warrior has no yard to supply: it never walks a plot, so building
     and emptying chests there would be a structure nobody opens. A unit on
     another server has no yard here at all. */}}

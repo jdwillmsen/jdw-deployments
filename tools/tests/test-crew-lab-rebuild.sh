@@ -19,7 +19,7 @@ if grep -q 'lab-field-rebuild' "$work/base.yaml"; then
   fail "the rebuild renders without the overlay enabling it"
 fi
 
-render -f "$chart/values.yaml" -f "$chart/values-prd.yaml" > "$work/prd.yaml"
+render -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/prd.yaml"
 
 python3 - "$work/prd.yaml" <<'PY' || fail "the lab rebuild is not rendered as expected"
 import sys, yaml

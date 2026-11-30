@@ -1,6 +1,6 @@
 {{- if and .Values.crew.enabled .Values.crew.control.enabled }}
 {{- $units := list }}
-{{- range .Values.crew.units }}
+{{- range include "crew.units" $ | fromYamlArray }}
 {{- /* Stopped units are left out so the console does not list cameras that cannot answer. */}}
 {{- $reps := ternary .replicas $.Values.crew.replicas (hasKey . "replicas") }}
 {{- if ne (int $reps) 0 }}

@@ -14,9 +14,9 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" > "$work/nethernet.yaml"
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/nethernet.yaml"
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-raknet.yaml" > "$work/raknet.yaml"
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" -f "$chart/values-raknet.yaml" > "$work/raknet.yaml"
 
 python3 - "$work/nethernet.yaml" "$work/raknet.yaml" "$here/argocd/prd/config.yaml" <<'PY' || fail "the RakNet overlay is not what it should be"
 import sys, yaml

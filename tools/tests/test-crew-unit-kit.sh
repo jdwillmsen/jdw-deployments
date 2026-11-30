@@ -12,7 +12,7 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" > "$work/rendered.yaml"
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/rendered.yaml"
 
 for kit in dota lightking; do
   python3 "$here/tools/crew-lab-dota-kit.py" "$work/${kit}_kit.mcstructure" "$kit"
@@ -178,7 +178,7 @@ PY
 # of calling a function that does not exist.
 for role in healer ""; do
   if helm template crew-lab "$chart" --namespace jdwillmsen-prd -f "$chart/values.yaml" \
-      -f "$chart/values-prd.yaml" --set "crew.units[17].squadRole=$role" > "$work/bad.yaml" 2> "$work/bad.err"; then
+      -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" --set "crew.units[17].squadRole=$role" > "$work/bad.yaml" 2> "$work/bad.err"; then
     fail "squadRole '$role' rendered"
   fi
   grep -q "squadRole" "$work/bad.err" || fail "squadRole '$role' failed without naming squadRole: $(cat "$work/bad.err")"

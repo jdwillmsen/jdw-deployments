@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 
 helm template jdwillmsen-crew-lab-prd "$chart" --namespace jdwillmsen-prd \
-  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" > "$work/prd.yaml"
+  -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/prd.yaml"
 helm template jdwillmsen-crew-lab-prd "$chart" --namespace jdwillmsen-prd \
   -f "$chart/values.yaml" > "$work/base.yaml"
 grep -q 'name: unit-kit-gate' "$work/base.yaml" && fail "the gate renders without the overlay enabling it"
