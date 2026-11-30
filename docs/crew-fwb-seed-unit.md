@@ -65,7 +65,7 @@ Nothing below is done by the PR. Run the copy when you are ready to look:
 2. Put the axe in place (below) on fwb-seed once the unit is on, or skip it for
    the first run: the test does not need work.
 3. Start it: a PR setting `replicas: 1` on crew-23 in
-   `charts/crew-lab/values.yaml`. Argo CD self-heals, so `kubectl scale` alone is
+   `charts/crew-lab/values-fwb-seed-unit.yaml`. Argo CD self-heals, so `kubectl scale` alone is
    put back within minutes. Merging restarts crew-control once (its roster gains
    the unit); the lab server is not touched.
 4. Watch for 15 minutes:
@@ -122,7 +122,7 @@ axe, pickaxe, armour, food).
 
 ## Rollback
 
-Stop the unit: set `replicas: 0` on crew-23 in `charts/crew-lab/values.yaml` (or
+Stop the unit: set `replicas: 0` on crew-23 in `charts/crew-lab/values-fwb-seed-unit.yaml` (or
 revert the PR that turned it on). afk-bot-2 needs no action unless its login broke.
 
 Remove the copy: `kubectl apply -f docs/crew-23-auth-remove-job.yaml`.
