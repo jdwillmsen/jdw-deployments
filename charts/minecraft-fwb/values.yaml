@@ -596,20 +596,31 @@ minecraft-bedrock:
     # never exits (see hold-wedge-watchdog.yaml): the pod deletions of
     # 2026-11-06 07:33 and 2026-11-07 02:38 each landed seconds after a
     # snapshot's `save hold`, logged "Stopping server..." and were SIGKILLed
-    # at the grace period without "Quit correctly". The bridge that would
-    # have resumed is SIGTERMed at the same moment, so the resume has to come
-    # from here. With no hold active it is a no-op.
+    # at the grace period without "Quit correctly". The bridge does resume
+    # its own hold on SIGTERM, but PID 1 has sent `stop` by then and a
+    # stopping server no longer reads its console, so the resume has to come
+    # from here, first.
+    #
+    # It releases any hold, including one the backup or census is copying
+    # under. Their copies are cut to the lengths the hold reported and table
+    # files are never rewritten, so the likely cost is a file compacted away
+    # mid-copy, which sends the backup to a cold copy; a backup that finishes
+    # anyway is recorded unquiesced. With no hold active the server answers
+    # "A previous save has not been completed." at ERROR, which on a stop is
+    # expected rather than a sign of corruption.
     STOP_SERVER_ANNOUNCE: "save resume"
     STOP_SERVER_ANNOUNCE_DELAY: "2"
 
-  # Time from SIGTERM to SIGKILL for every container in the pod. The other
-  # containers exit within a second or two, so this only lengthens a stop
-  # that is still saving. Over 2026-10-02..12-01 every stop that quit did so
-  # 0.9-3.4s after the request, plus the 2s delay above. 120s is sized
-  # instead for a SIGTERM that lands while the server is still booting, on
-  # the assumption that the console `stop` waits until the world is open: a
-  # boot that ran a LevelDB repair took up to 67s, and killing the server
-  # mid-repair or mid-save is what this exists to prevent. The subchart passes each value
+  # Time from SIGTERM to SIGKILL for a stop through the API (delete, drain,
+  # rollout, scale); a node shutdown without a drain is capped lower by the
+  # kubelet's own shutdown grace. The other containers exit within a second
+  # or two, so this only lengthens a stop that is still saving. Over
+  # 2026-10-02..12-01 every stop that quit did so 0.9-3.4s after the
+  # request, plus the 2s delay above. 120s is sized instead for a SIGTERM
+  # that lands while the server is still booting, on the assumption that
+  # the console `stop` waits until the world is open: a boot that ran a
+  # LevelDB repair took up to 67s, and killing the server mid-repair or
+  # mid-save is what this exists to prevent. The subchart passes each value
   # through tpl, hence the string.
   extraPodSpec:
     terminationGracePeriodSeconds: "120"
