@@ -1058,7 +1058,11 @@ bot:
   # its collision model, where afkbot keeps none: an idle crew unit measured
   # 216-236Mi RSS and under 30m CPU at radius 12 on the lab's flat hub, and
   # its store alone can reach about 200Mi on built terrain. afkbot fits well
-  # inside this too, so a rollback leaves it as is.
+  # inside this too, so a rollback leaves it as is. The quota gap above is
+  # CPU; memory had room. Measured 2026-12-01, tenant-quota used 10664Mi of
+  # 12Gi requests and 26080Mi of 32Gi limits. After this +128Mi/+256Mi,
+  # 1496Mi of requests and 6432Mi of limits are left, which still fits the
+  # largest CronJob here (map-history-backfill, 512Mi/2Gi) on top.
   resources:
     requests:
       memory: 256Mi
