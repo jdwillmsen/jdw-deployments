@@ -207,6 +207,16 @@ spec:
                   # from a failed API call would turn every RBAC or apiserver
                   # problem into silence, which is the failure this whole
                   # contract exists to prevent.
+                  # The pod, whether it is being deleted, and how often the
+                  # server container has restarted. A pod stop sends the
+                  # server `save resume` before `stop` (STOP_SERVER_ANNOUNCE
+                  # in values.yaml), which releases this job's hold too, so a
+                  # copy that outlived the server it held was not quiesced.
+                  server_identity() {
+                    kubectl get pod -n "$NS" "$SERVER_POD" -o jsonpath="{.metadata.uid}/{.metadata.deletionTimestamp}/{.status.containerStatuses[?(@.name==\"$SERVER_STS\")].restartCount}" 2>/dev/null
+                  }
+                  HOLD_RELEASED=0
+
                   server_desired_replicas() {
                     kubectl get statefulset -n "$NS" "$SERVER_STS" \
                       -o jsonpath='{.spec.replicas}' 2>/dev/null
@@ -224,6 +234,8 @@ spec:
                     # own errors, so both firing is harmless.
                     trap resume RETURN
                     trap resume EXIT
+                    local before
+                    before="$(server_identity)"
                     echo "holding saves"
                     # `kubectl exec` has no built-in call timeout: if the pod
                     # is unresponsive the command blocks until the job's
@@ -273,6 +285,10 @@ spec:
                       count=$((count + 1))
                     done < <(echo "$manifest" | tr ',' '\n')
                     echo "copied $count files under hold"
+                    if [[ "$(server_identity)" != "$before" ]]; then
+                      echo "WARNING: the server stopped or restarted during the copy, so the hold no longer covered it" >&2
+                      HOLD_RELEASED=1
+                    fi
                     [[ "$count" -ge 3 ]]
                   }
 
@@ -304,7 +320,11 @@ spec:
                   }
 
                   if server_ready && quiesced_copy; then
-                    QUIESCED=1
+                    # Kept rather than retaken: LevelDB table files never
+                    # change once written and each file was cut to the length
+                    # the hold committed, so the copy is still the best one to
+                    # hand. It is only recorded as what it is.
+                    [[ "$HOLD_RELEASED" -eq 1 ]] || QUIESCED=1
                   else
                     # Deliberate: degrade, do not abandon. This branch is the
                     # whole point of the job — it is reached whenever the
