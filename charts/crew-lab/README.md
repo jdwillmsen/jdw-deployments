@@ -421,7 +421,9 @@ test starts from a clean field. An init container runs the crew image's
 `/labcourses -o` to write the plans and gameops' `courses.sh` and `nightly.sh`
 into a volume; an `alpine/k8s` container runs `nightly.sh`, the same feed as a
 manual `courses.sh` run. The crew image supplies the scripts, so they move with
-`crew.image.tag`, which must be a release that ships `/labcourses`.
+`crew.image.tag`, which must be a release that ships `/labcourses`;
+`labRebuild.imageTag` overrides it for the job alone, for a script fix the
+units' release lacks, as long as both releases write the same plans.
 
 It skips with exit 0 and a log line while anyone online does not match a crew
 name or one of `labRebuild.nonHumanPlayerPatterns` (such as `load-*`), or a
