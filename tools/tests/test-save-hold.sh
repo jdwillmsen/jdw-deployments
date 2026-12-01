@@ -56,9 +56,11 @@ for cj_name, role_name in jobs.items():
     libs.add(lib(script))
     env = {e["name"]: e.get("value") for e in c["env"]}
     assert env["HOLD_LEASE"] == lease, (cj_name, env)
-    # A holder killed before it could release must not block others for
-    # longer than it could have run.
-    assert int(env["HOLD_LEASE_SECONDS"]) == job["activeDeadlineSeconds"], (cj_name, env, job["activeDeadlineSeconds"])
+    # A holder killed at its deadline still runs its EXIT trap for its grace
+    # period; the Lease must outlast that, and not by much more.
+    grace = job["template"]["spec"].get("terminationGracePeriodSeconds", 30)
+    assert int(env["HOLD_LEASE_SECONDS"]) == job["activeDeadlineSeconds"] + 60, (cj_name, env, job["activeDeadlineSeconds"])
+    assert grace < 60, (cj_name, grace)
     assert env["BRIDGE_PORT"] == "8766", (cj_name, env)
     assert env["SERVER_CONTAINER"] == "minecraft-fwb-minecraft-bedrock", (cj_name, env)
     for k in ("HOLD_WAIT_SECONDS", "HOLD_POLL_SECONDS"):
@@ -118,8 +120,11 @@ set -uo pipefail
 NS=test-ns SERVER_POD=server-0 SERVER_CONTAINER=server
 . "$work/lib.sh"
 if [[ "\$1" == release ]]; then hold_lease_release; exit; fi
+then_release=""
+if [[ "\$1" == then-release ]]; then then_release=1; shift; fi
 rc=0
 hold_send "\$@" || rc=\$?
+[[ -n "\$then_release" ]] && hold_lease_release
 echo "rc=\$rc by=\$HOLD_BY"
 EOF
 
@@ -193,6 +198,16 @@ echo "  ok: with no command it only waits, and keeps the Lease"
 reset; run FAKE_SEND_OK=no -- 0 save hold
 check "${out%% *}" rc=2 "an undelivered command"; check "$(holder)" job-a "an undelivered command"
 echo "  ok: a command that may not have been delivered keeps the Lease for the caller to resume under"
+
+reset; run -- then-release 0 stop
+check "$(holder)" job-a "release after a delivered stop"
+reset; run FAKE_SEND_OK=no -- then-release 0 stop
+check "$(holder)" job-a "release after a stop that may have been delivered"
+reset; run -- then-release 0 save hold
+check "$(holder)" "" "release after a hold"
+reset; run BRIDGE_PORT=8766 FAKE_OWED=1 -- then-release 0 stop
+check "$(holder)" "" "release after a stop the bridge held back"
+echo "  ok: a stop that may have reached the server keeps the Lease past release"
 
 reset; stage other-job 0 600; run -- release
 check "$(holder)" other-job "release by another job"

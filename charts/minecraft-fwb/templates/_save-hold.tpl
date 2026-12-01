@@ -18,15 +18,16 @@ it. The first job to need it creates it.
 
 {{- /*
 Env for saveHold.lib. Call with (dict "root" $ "leaseSeconds" N "waitSeconds" N).
-leaseSeconds is the job's own activeDeadlineSeconds: a holder killed before it
-could release then blocks nobody for longer than it could have run.
+leaseSeconds is the job's own activeDeadlineSeconds; the Lease adds
+saveHold.exitGraceSeconds, so it outlives anything the job can still send and
+blocks nobody for much longer than the job could have run.
 */ -}}
 {{- define "saveHold.env" -}}
 {{- $r := .root -}}
 - name: HOLD_LEASE
   value: {{ include "saveHold.lease" $r | quote }}
 - name: HOLD_LEASE_SECONDS
-  value: {{ .leaseSeconds | quote }}
+  value: {{ add .leaseSeconds $r.Values.saveHold.exitGraceSeconds | quote }}
 - name: HOLD_WAIT_SECONDS
   value: {{ .waitSeconds | quote }}
 - name: HOLD_POLL_SECONDS
@@ -56,6 +57,11 @@ server container.
 # --- save-hold lock: rendered from templates/_save-hold.tpl ---
 HOLD_HOLDER="${HOSTNAME:?}"
 HOLD_BY=""
+# 1 once a stop may have reached the server: the Lease then stays until it
+# expires or the caller sees the restart and sets it back to 0, because
+# released early a backup or census could hold saving on a server still
+# shutting down, which never finishes stopping.
+HOLD_KEEP=0
 
 # Prints the Lease to write for "take" or "release", or exits 1: on take
 # printing who holds it live, on release when this job is not the holder. An
@@ -109,6 +115,7 @@ hold_lease_take() {
 
 hold_lease_release() {
   local cur out
+  [[ "$HOLD_KEEP" == 1 ]] && return 0
   cur="$(timeout 10s kubectl get lease -n "$NS" "$HOLD_LEASE" -o json 2>/dev/null)" || return 0
   out="$(CUR="$cur" python3 -c "$hold_lease_py" release "$HOLD_LEASE" "$NS" "$HOLD_HOLDER" 0 2>/dev/null)" || return 0
   timeout 10s kubectl replace -f - <<<"$out" >/dev/null 2>&1 || true
@@ -149,6 +156,7 @@ hold_send() {
     if hold_lease_take; then
       rc=0
       timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- sh -c "$hold_guard_sh" guard "$BRIDGE_PORT" "$@" >/dev/null 2>&1 || rc=$?
+      [[ "${1:-}" == stop ]] && (( rc != 75 && rc != 76 )) && HOLD_KEEP=1
       case "$rc" in
         0) return 0 ;;
         75) HOLD_BY="the console bridge, which owes a save resume" ;;
