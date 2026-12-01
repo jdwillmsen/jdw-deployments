@@ -427,4 +427,23 @@ if grep -qE 'name: (PRESENCE_[A-Z_]+|BRIDGE_KICKABLE)$' "$work/no-bridge.yaml"; 
 fi
 echo "  ok: undoing the bridge turns presence off with it"
 
+# Bot 1's runtime is one switch: crew in idle mode, or afkbot back with
+# nothing else to change. The rollback is only safe while off means afkbot
+# with no crew variable left behind, which crew-only settings would refuse.
+bot_image_and_mode() {
+  python3 -c '
+import sys, yaml
+for d in yaml.safe_load_all(sys.stdin):
+    if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "jdwillmsen-minecraft-fwb-prd-afk-bot":
+        c = d["spec"]["template"]["spec"]["containers"][0]
+        mode = next((e["value"] for e in c["env"] if e["name"] == "CREW_MODE"), "-")
+        print(c["image"].split(":")[0], mode)
+'
+}
+got="$(render --set bot.crew.enabled=true | bot_image_and_mode)"
+[ "$got" = "ghcr.io/jdwillmsen/minecraft-crew idle" ] || fail "crew on renders $got"
+got="$(render --set bot.crew.enabled=false | bot_image_and_mode)"
+[ "$got" = "ghcr.io/jdwillmsen/minecraft-afk-bot -" ] || fail "crew off renders $got"
+echo "  ok: bot 1 switches between crew idle mode and afkbot"
+
 echo "PASS"
