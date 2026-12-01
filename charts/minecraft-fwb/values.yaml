@@ -1047,6 +1047,9 @@ bot:
       repository: ghcr.io/jdwillmsen/minecraft-crew
       tag: "1.93.4"
       pullPolicy: IfNotPresent
+    # Below resources.limits.memory, with room for what Go does not count
+    # (the binary, stacks, and memory not yet given back).
+    goMemLimit: 420MiB
 
   # Not the gamertag other players see — Xbox Live supplies that. This is the
   # key the token cache is filed under, so changing it orphans the cached

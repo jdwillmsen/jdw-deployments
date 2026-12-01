@@ -71,6 +71,11 @@ spec:
             # both crew's defaults: a bot's position is a base location.
             - name: CREW_MODE
               value: idle
+            # Go lets the heap reach about twice the live data before it
+            # collects, which on built terrain passes the limit and gets the
+            # bot OOM-killed out of its chunks. This makes it collect first.
+            - name: GOMEMLIMIT
+              value: {{ .Values.bot.crew.goMemLimit | quote }}
             {{- end }}
             {{- if .Values.global.presence.enabled }}
             {{- $actor := include "actors.forValuesKey" (dict "root" . "key" "bot") | fromJson }}
