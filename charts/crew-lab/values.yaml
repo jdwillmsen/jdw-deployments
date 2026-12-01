@@ -837,7 +837,9 @@ crew:
 # The crew image supplies the plans and scripts, so crew.image.tag must be a
 # release that ships /labcourses before this is enabled. `labRebuild.imageTag`
 # overrides the crew tag for the job alone, for a script fix the units' pinned
-# release lacks; only while that release writes the same plans.
+# release lacks; only while that release writes the same plans. Renovate does
+# not see it (no repository beside it): pinned by hand, and dropped once
+# crew.image.tag reaches it.
 # A stand-in for FWB's server agent, so an idle-mode unit (a unit with `idle`
 # under crew.units) can be parked and unparked on the lab. Runs crew's
 # /presencestub from the crew image; `imageTag` overrides the crew tag for a
