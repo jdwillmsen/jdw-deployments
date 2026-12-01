@@ -1202,10 +1202,17 @@ watchdog. Every one of those jobs goes through one lock
 (`templates/_save-hold.tpl`):
 
 - a Lease, `<release>-save-hold`, that each job takes before it pauses or stops
-  and gives back after its resume or at exit. It lapses after the job's own
-  deadline, so a killed holder blocks nobody for longer than it could have run;
+  and gives back after its resume or at exit. It lapses `saveHold.exitGraceSeconds`
+  after the job's own deadline, so a killed holder's last resume lands before
+  anyone else can hold, and nobody is blocked for much longer than it could have
+  run. A job that may have delivered a stop keeps the Lease until it sees the
+  server restart or the Lease lapses, so nothing pauses saving under a server
+  that is still shutting down;
 - the bridge's `mc_console_bridge_snapshot_resume_owed` gauge, read in the same
-  exec as the hold or the stop, since the bridge has no kube credentials.
+  exec as the hold or the stop, since the bridge has no kube credentials. Map
+  snapshots never take the Lease: one that starts in the milliseconds between
+  that read and the command is not held back. Before a stop the job sends
+  `save resume`, so the worst case is one torn map snapshot.
 
 While either is held, the nightly restart waits `saveHold.waitSeconds` (10
 minutes) and then skips the night; the version check and the listener watchdog
