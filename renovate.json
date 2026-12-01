@@ -94,7 +94,7 @@
       "groupName": "afk bot"
     },
     {
-      "description": "The FWB AFK bot that runs crew in idle mode. A patch carries dependency and protocol bumps, and it merges at any time for the afk bot rule's reason: a bot that waits for a human is offline after a Mojang release. A minor is crew's lab work: it waits for a human, since an untested change there takes a players' bot offline.",
+      "description": "The FWB AFK bot that runs crew in idle mode. Patches merge at any time for the afk bot rule's reason: a bot that waits for a human is offline after a Mojang release. A patch can also carry an idle-mode fix, which is accepted: the rollback is one flag. Crew does not backport, so once a newer minor ships, a protocol fix arrives as a minor and waits under the rule below.",
       "matchPackageNames": [
         "ghcr.io/jdwillmsen/minecraft-crew"
       ],
@@ -112,7 +112,7 @@
       "groupName": "fwb crew bot"
     },
     {
-      "description": "Crew minors on FWB wait for a human; see the rule above.",
+      "description": "Crew minors on FWB wait for a human: a minor is crew's lab work, and an untested change there takes a players' bot offline. Its own group, because a group automerges only if every update in it may, and the shared non-major group would otherwise stop the lab's crew and map bumps merging too.",
       "matchPackageNames": [
         "ghcr.io/jdwillmsen/minecraft-crew"
       ],
@@ -123,7 +123,11 @@
         "minor",
         "major"
       ],
-      "automerge": false
+      "automerge": false,
+      "groupName": "fwb crew bot minor",
+      "schedule": [
+        "at any time"
+      ]
     },
     {
       "description": "The wildlife add-on packs' image runs as an init container on the game server pod, so a bump restarts the world. The tag moves by hand, when a pack changes, together with tools/crew-lab-kit-rev.py --write, which puts the new tag into UNIT_KIT_REV so the unit-kit gate holds the restart until nobody is online. It matches a different package from the map-pack rule below, so their order does not matter.",
