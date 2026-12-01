@@ -1192,6 +1192,34 @@ is what pages if it does not recover. `crew-lab` has the same watchdog;
 The `crew-lab`, `proving-grounds` and `fwb-seed` charts share the probe
 behaviour above and point here from their `values.yaml`.
 
+## Save holds and stops
+
+A `stop` sent while world saving is paused never finishes: the server stops
+reading its console, so nobody can resume it. Three things pause saving -- the
+backup, the census snapshot and the bridge's map snapshots -- and three things
+stop the server -- the nightly restart, the version check and the listener
+watchdog. Every one of those jobs goes through one lock
+(`templates/_save-hold.tpl`):
+
+- a Lease, `<release>-save-hold`, that each job takes before it pauses or stops
+  and gives back after its resume or at exit. It lapses after the job's own
+  deadline, so a killed holder blocks nobody for longer than it could have run;
+- the bridge's `mc_console_bridge_snapshot_resume_owed` gauge, read in the same
+  exec as the hold or the stop, since the bridge has no kube credentials.
+
+While either is held, the nightly restart waits `saveHold.waitSeconds` (10
+minutes) and then skips the night; the version check and the listener watchdog
+skip and try on their next run. A skip logs `skipped_hold` with the holder and
+raises the warning `JdwillmsenMinecraftStopSkippedForSaveHold`. The backup
+copies cold and the census skips its snapshot rather than pausing on top of
+another holder, and neither resumes a pause it did not take.
+
+A resume the bridge still owes after a server-only restart is stale: the
+server never confirms it, so the gauge stays at 1 and every stop and quiesced
+backup is skipped until the console-bridge container restarts.
+`JdwillmsenMinecraftSaveResumeOwed` pages for it. The hold-wedge watchdog
+deliberately ignores the lock: it is the way out of a hold nobody will resume.
+
 ## Tests
 
 ```bash
@@ -1204,6 +1232,7 @@ tools/tests/test-world-guard.sh              # the checker's unit tests; the gua
 tools/tests/test-world-guard-alerts.sh       # promtool for the Held page; the would_hold line against its Loki rule
 tools/tests/test-world-restore.sh            # what the restore tool's pods may touch
 tools/tests/test-hold-wedge-watchdog.sh      # each gate that holds back killing a server stuck mid-stop
+tools/tests/test-save-hold.sh                # the lock every pauser and stopper shares, and its wiring
 ```
 
 Every `tools/tests/test-*.sh` is discovered and run by CI. The alert suites skip
