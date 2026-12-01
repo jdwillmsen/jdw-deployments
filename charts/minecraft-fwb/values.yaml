@@ -315,8 +315,8 @@ minecraft-bedrock:
   # stalled tick later cannot trip it. It gives up after about 20 minutes,
   # which outlasts the watchdog's first eligible run on a boot with no
   # listener (6 minutes of age plus its 5 minute schedule, and one missed run
-  # on top). The kubelet's stop is graceful too, but it is SIGKILLed after
-  # 30 seconds if the save has not finished. A boot normally takes seconds.
+  # on top). The kubelet's stop is graceful too, within the grace period set
+  # under extraPodSpec below. A boot normally takes seconds.
   #
   # What is NOT transport-aware is the mc-monitor sidecar below:
   # `export-for-prometheus` pings over RakNet only, so under NetherNet its
@@ -591,6 +591,28 @@ minecraft-bedrock:
     # The WAN address is not static. If the ISP changes it, remote joins break
     # until this is updated; check with `curl -s ifconfig.me`.
     SERVER_UDP_PORTS: "104.53.12.62:19160-19179:31160-31179"
+    # On SIGTERM the image's PID 1 writes this line to the console, waits the
+    # delay, then writes `stop`. A server told to stop while saving is held
+    # never exits (see hold-wedge-watchdog.yaml): the pod deletions of
+    # 2026-11-06 07:33 and 2026-11-07 02:38 each landed seconds after a
+    # snapshot's `save hold`, logged "Stopping server..." and were SIGKILLed
+    # at the grace period without "Quit correctly". The bridge that would
+    # have resumed is SIGTERMed at the same moment, so the resume has to come
+    # from here. With no hold active it is a no-op.
+    STOP_SERVER_ANNOUNCE: "save resume"
+    STOP_SERVER_ANNOUNCE_DELAY: "2"
+
+  # Time from SIGTERM to SIGKILL for every container in the pod. The other
+  # containers exit within a second or two, so this only lengthens a stop
+  # that is still saving. Over 2026-10-02..12-01 every stop that quit did so
+  # 0.9-3.4s after the request, plus the 2s delay above. 120s is sized
+  # instead for a SIGTERM that lands while the server is still booting, on
+  # the assumption that the console `stop` waits until the world is open: a
+  # boot that ran a LevelDB repair took up to 67s, and killing the server
+  # mid-repair or mid-save is what this exists to prevent. The subchart passes each value
+  # through tpl, hence the string.
+  extraPodSpec:
+    terminationGracePeriodSeconds: "120"
 
   persistence:
     storageClass: truenas-iscsi
