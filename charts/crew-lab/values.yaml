@@ -835,7 +835,9 @@ crew:
 # Nightly rebuild of the lab's test fields (minecraft/crew/lab in gameops), so
 # a test starts from a clean state. Off here; the prd overlay turns it on.
 # The crew image supplies the plans and scripts, so crew.image.tag must be a
-# release that ships /labcourses before this is enabled.
+# release that ships /labcourses before this is enabled. `labRebuild.imageTag`
+# overrides the crew tag for the job alone, for a script fix the units' pinned
+# release lacks; only while that release writes the same plans.
 # A stand-in for FWB's server agent, so an idle-mode unit (a unit with `idle`
 # under crew.units) can be parked and unparked on the lab. Runs crew's
 # /presencestub from the crew image; `imageTag` overrides the crew tag for a
@@ -851,6 +853,7 @@ presenceStub:
 
 labRebuild:
   enabled: false
+  imageTag: "1.93.2"
 
   # Fields to rebuild, in order. Each replaces everything in its box.
   fields:

@@ -85,7 +85,7 @@ spec:
               type: RuntimeDefault
           initContainers:
             - name: plans
-              image: "{{ .Values.crew.image.repository }}:{{ .Values.crew.image.tag }}"
+              image: "{{ .Values.crew.image.repository }}:{{ .Values.labRebuild.imageTag | default .Values.crew.image.tag }}"
               imagePullPolicy: {{ .Values.crew.image.pullPolicy }}
               command: ["/labcourses", "-o", "/work"{{ range .Values.labRebuild.fields }}, {{ . | quote }}{{ end }}]
               securityContext:
