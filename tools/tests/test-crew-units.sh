@@ -41,10 +41,12 @@ roles = {"miner", "chopper", "hauler", "shaft"}
 # account on fwb-seed, held at 0 replicas until the owner tests it. They get a
 # Deployment and a Service like any unit but none of the lab's wiring.
 other = {"crew-23": "fwb-afk-bot-2"}
+# Idle-mode units, stand-ins for an FWB AFK bot: no worker wiring at all.
+idle = {"crew-27": "Amber"}
 
 all_deps = {d["metadata"]["name"]: d for d in crew("Deployment")}
-assert sorted(all_deps) == sorted(want | other), f"deployments: {sorted(all_deps)}"
-assert sorted(d["metadata"]["name"] for d in crew("Service")) == sorted(want | other)
+assert sorted(all_deps) == sorted(want | other | idle), f"deployments: {sorted(all_deps)}"
+assert sorted(d["metadata"]["name"] for d in crew("Service")) == sorted(want | other | idle)
 deps = {k: v for k, v in all_deps.items() if k in want}
 # The namespace caps claims at 20, so units past the third share one.
 assert sorted(d["metadata"]["name"] for d in crew("PersistentVolumeClaim")) == sorted(own_claim | {"crew-shared"})
@@ -128,6 +130,14 @@ def senv(dep):
     c = dep["spec"]["template"]["spec"]["containers"][0]
     return {e["name"]: e.get("value") for e in c["env"]}
 
+for uid, name in idle.items():
+    e = senv(all_deps[uid])
+    assert e["CREW_MODE"] == "idle" and e["MC_USERNAME"] == name, (uid, e)
+    # crew refuses these in idle mode and would crash-loop.
+    for worker in ("CONTROL_URL", "TASKS_TOKEN", "WORK_PLAN", "CREW_ROLE", "CREW_SQUAD", "CREW_LAB", "KIT_CHEST", "HOME_POS"):
+        assert worker not in e, (uid, worker)
+    assert e["PRESENCE_URL"] == "http://presence-stub:8090" and e["PRESENCE_ACTOR_ID"] == uid, e
+
 for uid, name in other.items():
     dep = all_deps[uid]
     e = senv(dep)
@@ -159,7 +169,8 @@ for uid, name in other.items():
     img = dep["spec"]["template"]["spec"]["containers"][0]["image"]
     assert img.endswith(":1.91.0"), img
     for oid, od in all_deps.items():
-        if oid != uid and "crew" in od["spec"]["template"]["spec"]["containers"][0]["image"]:
+        # An idle unit pins the first release with idle mode.
+        if oid != uid and oid not in idle and "crew" in od["spec"]["template"]["spec"]["containers"][0]["image"]:
             assert od["spec"]["template"]["spec"]["containers"][0]["image"].endswith(":1.79.0"), oid
     # The lab's unit-kit pack, rebuild job and gate must not name it: they
     # would restart the lab or skip a real player. crew-control's roster lists
@@ -213,7 +224,7 @@ import sys, yaml
 reps = {d["metadata"]["name"]: d["spec"]["replicas"]
         for d in yaml.safe_load_all(open(sys.argv[1]))
         if d and d.get("kind") == "Deployment" and d["metadata"]["labels"].get("app.kubernetes.io/component") == "crew"}
-assert reps == {**{"crew-23": 1}, **{k: (0 if k == "crew-02" else 1) for k in {"crew-01": "Agate", "crew-02": "Basalt", "crew-03": "Cobble", "crew-04": "Dusty", "crew-05": "Ember", "crew-06": "Flint", "crew-07": "Gravel", "crew-08": "Hazel", "crew-09": "Ingot", "crew-10": "Jasper", "crew-11": "Kettle", "crew-12": "Loam", "crew-13": "Marble", "crew-14": "Nugget", "crew-15": "Onyx", "crew-16": "Pebble", "crew-17": "Quartz", "crew-18": "Rusty", "crew-19": "Slate", "crew-20": "Tinder", "crew-21": "Umber", "crew-22": "Vein", "crew-24": "Xeno", "crew-25": "Yarrow", "crew-26": "Zinc"}}}, reps
+assert reps == {**{"crew-23": 1, "crew-27": 1}, **{k: (0 if k == "crew-02" else 1) for k in {"crew-01": "Agate", "crew-02": "Basalt", "crew-03": "Cobble", "crew-04": "Dusty", "crew-05": "Ember", "crew-06": "Flint", "crew-07": "Gravel", "crew-08": "Hazel", "crew-09": "Ingot", "crew-10": "Jasper", "crew-11": "Kettle", "crew-12": "Loam", "crew-13": "Marble", "crew-14": "Nugget", "crew-15": "Onyx", "crew-16": "Pebble", "crew-17": "Quartz", "crew-18": "Rusty", "crew-19": "Slate", "crew-20": "Tinder", "crew-21": "Umber", "crew-22": "Vein", "crew-24": "Xeno", "crew-25": "Yarrow", "crew-26": "Zinc"}}}, reps
 PY
 
 echo "PASS: crew units render as expected"
