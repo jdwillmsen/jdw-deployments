@@ -497,7 +497,7 @@ crew:
     # left. No camera, as on FWB, so its memory reads as an FWB bot's would.
     - id: crew-27
       name: Amber
-      imageTag: "1.93.1"
+      imageTag: "1.93.4"
       sharedVolume: true
       camera: false
       idle:
@@ -851,7 +851,7 @@ crew:
 # 'http://presence-stub:8090/stub/actors/<unit id>?state=parked'`.
 presenceStub:
   enabled: true
-  imageTag: "1.93.1"
+  imageTag: "1.93.4"
   port: 8090
   default: present
 
