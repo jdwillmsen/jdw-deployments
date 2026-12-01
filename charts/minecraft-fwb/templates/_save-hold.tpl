@@ -122,7 +122,8 @@ hold_lease_release() {
 # A stop resumes saving first: a pause whose job was killed before its resume
 # ran outlives that job's Lease, shows on no gauge, and a stop on top of it
 # never exits. The stopper holds the Lease and has just read no bridge pause,
-# so no live owner's pause is undone.
+# so only a map snapshot starting in the same milliseconds can be undone, and
+# that costs one torn snapshot, not the world.
 hold_guard_sh='
 if [ -n "$1" ]; then
   owed="$(curl -s -m 5 "http://127.0.0.1:$1/metrics" | awk "\$1 == \"mc_console_bridge_snapshot_resume_owed\" { print \$2 }")"
