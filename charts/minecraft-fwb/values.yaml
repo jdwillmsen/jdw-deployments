@@ -1882,8 +1882,8 @@ census:
   # 05:40 UTC, which is clear of both neighbours that drive this same server's
   # save protocol -- and 05:00 was clear of neither. The backup starts at 04:00
   # with an activeDeadlineSeconds of 3600, so a slow night has it still holding
-  # at 05:00; the version check runs hourly with a timeoutSeconds of 1500, so
-  # its own 05:00 run can be restarting the server until 05:25. A census that
+  # at 05:00; the version check runs hourly with a timeoutSeconds of 1800, so
+  # its own 05:00 run can be restarting the server until 05:30. A census that
   # starts at 05:00 meets the first head-on and the second by the clock.
   #
   # What the separation protects is the save protocol, not the volume: two jobs
@@ -2014,10 +2014,10 @@ scheduledRestart:
   #   backup        04:00, activeDeadlineSeconds 3600 -- can hold the save
   #                 until 05:00
   #   census        05:40
-  #   version-check hourly, timeoutSeconds 1500 -- its 16:00 run can be
-  #                 restarting the server until 16:25
+  #   version-check hourly, timeoutSeconds 1800 -- its 16:00 run can be
+  #                 restarting the server until 16:30
   #
-  # 16:40 clears the version check by fifteen minutes, and had no players
+  # 16:40 clears the version check by ten minutes, and had no players
   # beyond the always-on bots in any of the fourteen days of session history
   # it was picked from. Every
   # time in this chart is UTC, because no CronJob here sets timeZone -- which
