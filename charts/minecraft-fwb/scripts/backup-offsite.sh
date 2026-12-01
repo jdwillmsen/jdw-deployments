@@ -124,7 +124,9 @@ sync_world() {
     num "$sb" || { fail "world: source size of $n is '$sb'"; return 1; }
     rb="$(size_of "$DEST" "$n")" || { fail "world: cannot list $DEST"; return 1; }
     if [ "$rb" != "$sb" ]; then
-      need=$((need + sb))
+      # Budgeted at its encrypted size: crypt adds a 32-byte header and 16
+      # bytes per 64 KiB block, and the budget and reserve are Drive's bytes.
+      need=$((need + sb + 32 + (sb + 65535) / 65536 * 16))
       todo="$todo $n"
     fi
   done
@@ -167,6 +169,9 @@ sync_world() {
       echo "backup_min_artifact_bytes{backup_job=\"$BACKUP_JOB\",artifact=\"world\"} $MIN_BYTES"
     } > "$RESULT_DIR/world.prom"
     note "world: $newest verified off-site, $nb bytes"
+  else
+    fail "world: $newest is '$nsrc' bytes at the source but '$nb' off-site on the second read"
+    verified=0
   fi
 
   # Expiry is permanent and named per file inside world/: nothing here can
@@ -185,6 +190,13 @@ sync_world() {
   ostamp="$(printf '%s\n' "$wanted" | head -n 1 | sed 's/^fwb-\(.*\)\.tar\.gz$/\1/')"
   held_a="$(names "$DEST" 'fwb-????????T??????Z.tar.gz')" || { fail "world: cannot list $DEST"; return 1; }
   held_m="$(names "$DEST" 'fwb-????????T??????Z.tar.gz.meta')" || { fail "world: cannot list $DEST"; return 1; }
+  # Expiry trusts this listing, the last read before it deletes: every wanted
+  # archive must still be in it, or an archive that vanished mid-run would
+  # leave fewer than KEEP off-site once the older ones go.
+  for a in $wanted; do
+    printf '%s\n' "$held_a" | grep -qxF "$a" \
+      || { fail "world: $a is missing off-site at expiry; not expiring anything"; return 1; }
+  done
   held="$held_a
 $held_m"
   # Names carry no spaces; globbing off and newline-only splitting make a

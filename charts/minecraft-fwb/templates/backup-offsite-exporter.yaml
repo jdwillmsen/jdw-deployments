@@ -58,7 +58,11 @@ spec:
             - name: MIN_BYTES
               value: {{ .Values.backup.minBytes | quote }}
             - name: REFRESH_SECONDS
-              value: {{ .Values.backup.offsite.exporter.refreshSeconds | quote }}
+              {{- $refresh := .Values.backup.offsite.exporter.refreshSeconds }}
+              {{- if not (and (regexMatch "^[0-9]+$" (toString $refresh)) (gt (int $refresh) 0)) }}
+              {{- fail "backup.offsite.exporter.refreshSeconds must be a positive whole number: 0 would rewrite the payload in a busy loop" }}
+              {{- end }}
+              value: {{ $refresh | quote }}
             - name: PORT
               value: {{ .Values.backup.offsite.exporter.port | quote }}
           command: ["/bin/sh", "-c"]
@@ -127,10 +131,12 @@ spec:
               # on update, rather than served from it. A failed read is
               # tolerated; the loop ends only with httpd.
               while kill -0 "$HTTPD" 2>/dev/null; do
-                if [ -s "$SRC" ]; then
+                # A payload with only the Drive gauges, from a run the size
+                # guard refused before any copy verified, is not a report.
+                if grep -q '^backup_' "$SRC" 2>/dev/null; then
                   { header && cat "$SRC" && state 1; } > "$OUT/.metrics.tmp" 2>/dev/null || :
                 else
-                  { header && zeros && state 0; } > "$OUT/.metrics.tmp" 2>/dev/null || :
+                  { header && zeros && { grep '^offsite_' "$SRC" 2>/dev/null || :; } && state 0; } > "$OUT/.metrics.tmp" 2>/dev/null || :
                 fi
                 # The state gauge is written last, so its presence proves the
                 # payload was written in full; a half-written one would fail
