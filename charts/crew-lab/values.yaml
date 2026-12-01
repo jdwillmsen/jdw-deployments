@@ -329,7 +329,7 @@ crew:
   # 04 Dusty, 05 Ember, 06 Flint, 07 Gravel, 08 Hazel, 09 Ingot, 10 Jasper,
   # 11 Kettle, 12 Loam, 13 Marble, 14 Nugget, 15 Onyx, 16 Pebble, 17 Quartz,
   # 18 Rusty, 19 Slate, 20 Tinder, 21 Umber, 22 Vein, 23 Wick, 24 Xeno,
-  # 25 Yarrow, 26 Zinc. Append, never renumber or rename.
+  # 25 Yarrow, 26 Zinc, 27 Amber. Append, never renumber or rename.
   #
   # `hard: true` takes a unit out of the unit-kit pack's gear top-ups, so it
   # keeps only what it carries and has to recover its own drops after a death
@@ -490,6 +490,21 @@ crew:
       squadRole: ranger
       squad: lab-bravo
       sharedVolume: true
+    # The idle-mode stand-in for an FWB AFK bot (JDW-375). It sits on a
+    # cushion placed on the hub floor and faces west. No camera, as on FWB,
+    # so its memory reads as an FWB bot's would.
+    - id: crew-27
+      name: Amber
+      imageTag: "1.93.1"
+      sharedVolume: true
+      camera: false
+      idle:
+        facing: 90
+        stow: true
+        seat: "20.5,63,-419.5"
+        viewDistance: 12
+        presence:
+          default: present
 
   # Where a mender stands after it joins: the open floor at the centre of the
   # Colosseum (centre -300 64 -758, floor at y 63), two blocks up so it lands
@@ -829,8 +844,8 @@ crew:
 # port-forward the Service, then `curl -X PUT
 # 'http://presence-stub:8090/stub/actors/<unit id>?state=parked'`.
 presenceStub:
-  enabled: false
-  imageTag: ""
+  enabled: true
+  imageTag: "1.93.1"
   port: 8090
   default: present
 
