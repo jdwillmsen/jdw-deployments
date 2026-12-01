@@ -174,7 +174,9 @@ spec:
                   else
                     gauges="$(printf '%s\n' "$old" | grep '^offsite_' || true)"
                   fi
-                  if [ -n "$fresh" ]; then
+                  # Gauges alone are still published, so a first run the size
+                  # guard refused shows why on the exporter.
+                  if [ -n "$fresh$gauges" ]; then
                     body="$(printf '%s\n%s\n' "$fresh" "$gauges" | grep -v '^$')"
                     if printf '%s\n' "$body" | grep -Ev "$LINE" >&2; then
                       echo "FATAL: unparseable metrics above; not publishing" >&2
