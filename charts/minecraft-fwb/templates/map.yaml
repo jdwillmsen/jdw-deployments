@@ -401,8 +401,8 @@ spec:
               world are resumed"; if it is missing, run `save resume` from
               the console (`tools/mc run save resume`). The bridge clears the
               alert once the server logs that line, or a server start, after
-              the pause began. If the server is also not ready it is stuck
-              mid-stop and ignores the console.
+              the pause began. If the server is also not ready it may be
+              stuck mid-stop, which ignores the console.
 {{- if .Values.holdWedgeWatchdog.enabled }} The
               hold-wedge watchdog kills its process after
               {{ .Values.holdWedgeWatchdog.wedgeSeconds }}s not ready, but only

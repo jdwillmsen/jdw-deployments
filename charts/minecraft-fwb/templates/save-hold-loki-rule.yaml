@@ -29,5 +29,5 @@ data:
               namespace: {{ .Release.Namespace }}
             annotations:
               summary: "Minecraft FWB skipped a restart because world saving was held"
-              description: "A restart or a listener-watchdog stop found world saving paused for longer than it may wait, and did not stop the server: a stop while saving is held never finishes. The job log's skipped_hold line names the holder. A Lease holder (backup or census job) clears when that job ends. If it names the console bridge, check JdwillmsenMinecraftSaveResumeOwed: a resume it still owes after a server-only restart is stale and clears only when the bridge container restarts."
+              description: "A restart or a listener-watchdog stop found world saving paused for longer than it may wait, and did not stop the server: a stop while saving is held never finishes. The job log's skipped_hold line names the holder. A Lease holder (backup or census job) clears when that job ends. If it names the console bridge, check JdwillmsenMinecraftSaveResumeOwed: the bridge clears its debt once the server logs a resume or a fresh start, so a debt left by a server-only restart clears by itself and `tools/mc run save resume` clears any other."
 {{- end }}
