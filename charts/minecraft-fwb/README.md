@@ -1214,10 +1214,11 @@ raises the warning `JdwillmsenMinecraftStopSkippedForSaveHold`. The backup
 copies cold and the census skips its snapshot rather than pausing on top of
 another holder, and neither resumes a pause it did not take.
 
-A resume the bridge still owes after a server-only restart is stale: the
-server never confirms it, so the gauge stays at 1 and every stop and quiesced
-backup is skipped until the console-bridge container restarts.
-`JdwillmsenMinecraftSaveResumeOwed` pages for it. The hold-wedge watchdog
+A resume the bridge owes keeps the gauge at 1, and every stop and quiesced
+backup is skipped meanwhile; `JdwillmsenMinecraftSaveResumeOwed` pages for it
+after ten minutes. The bridge pays the debt once the server logs a resume or a
+fresh start after the pause began, so a debt left by a server-only restart
+clears by itself, and `tools/mc run save resume` clears any other. The hold-wedge watchdog
 deliberately ignores the lock: it is the way out of a hold nobody will resume.
 
 ## Tests
