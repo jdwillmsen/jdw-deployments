@@ -188,6 +188,16 @@ spec:
                     [[ "$phase" == "Running" && "$ready" == "True" ]]
                   }
 
+                  # The pod, whether it is being deleted, and how often the
+                  # server container has restarted. A pod stop sends the
+                  # server `save resume` before `stop` (STOP_SERVER_ANNOUNCE
+                  # in values.yaml), which releases this job's hold too, so a
+                  # copy that outlived the server it held was not quiesced.
+                  server_identity() {
+                    kubectl get pod -n "$NS" "$SERVER_POD" -o jsonpath="{.metadata.uid}/{.metadata.deletionTimestamp}/{.status.containerStatuses[?(@.name==\"$SERVER_STS\")].restartCount}" 2>/dev/null
+                  }
+                  HOLD_RELEASED=0
+
                   # Desired replicas, not observed ones: the question is what
                   # somebody asked for, and only the spec carries intent. Zero
                   # means a human or a sync stopped the server on purpose, so
@@ -207,16 +217,6 @@ spec:
                   # from a failed API call would turn every RBAC or apiserver
                   # problem into silence, which is the failure this whole
                   # contract exists to prevent.
-                  # The pod, whether it is being deleted, and how often the
-                  # server container has restarted. A pod stop sends the
-                  # server `save resume` before `stop` (STOP_SERVER_ANNOUNCE
-                  # in values.yaml), which releases this job's hold too, so a
-                  # copy that outlived the server it held was not quiesced.
-                  server_identity() {
-                    kubectl get pod -n "$NS" "$SERVER_POD" -o jsonpath="{.metadata.uid}/{.metadata.deletionTimestamp}/{.status.containerStatuses[?(@.name==\"$SERVER_STS\")].restartCount}" 2>/dev/null
-                  }
-                  HOLD_RELEASED=0
-
                   server_desired_replicas() {
                     kubectl get statefulset -n "$NS" "$SERVER_STS" \
                       -o jsonpath='{.spec.replicas}' 2>/dev/null
@@ -285,7 +285,14 @@ spec:
                       count=$((count + 1))
                     done < <(echo "$manifest" | tr ',' '\n')
                     echo "copied $count files under hold"
-                    if [[ "$(server_identity)" != "$before" ]]; then
+                    # One retry, so a single failed API read does not mark a
+                    # good archive. A deletion timestamp counts even when it
+                    # was already set before the hold.
+                    local after
+                    after="$(server_identity)" || after=""
+                    [[ -n "$after" ]] || after="$(server_identity)" || after=""
+                    local deleting="${after#*/}"; deleting="${deleting%%/*}"
+                    if [[ "$after" != "$before" || -n "$deleting" ]]; then
                       echo "WARNING: the server stopped or restarted during the copy, so the hold no longer covered it" >&2
                       HOLD_RELEASED=1
                     fi
@@ -320,10 +327,11 @@ spec:
                   }
 
                   if server_ready && quiesced_copy; then
-                    # Kept rather than retaken: LevelDB table files never
-                    # change once written and each file was cut to the length
-                    # the hold committed, so the copy is still the best one to
-                    # hand. It is only recorded as what it is.
+                    # Kept rather than retaken: table files never change once
+                    # written and the logs only grow, and each file was cut to
+                    # the length the hold committed. Files rewritten in place
+                    # (level.dat on stop) can still be torn, as in a cold copy,
+                    # which is why it is recorded unquiesced.
                     [[ "$HOLD_RELEASED" -eq 1 ]] || QUIESCED=1
                   else
                     # Deliberate: degrade, do not abandon. This branch is the
@@ -607,7 +615,7 @@ spec:
                     echo "# TYPE backup_max_age_seconds gauge"
                     echo "backup_max_age_seconds{${LABELS}} ${MAX_AGE_SECONDS}"
                     if [[ -n "$QMETRIC" ]]; then
-                      echo "# HELP backup_last_artifact_quiesced 1 if nothing was writing the source when the newest artifact was taken (server held, or scaled to zero on purpose), 0 if it was meant to be running and could not be reached."
+                      echo "# HELP backup_last_artifact_quiesced 1 if nothing was writing the source when the newest artifact was taken (server held, or scaled to zero on purpose), 0 if it was meant to be running and could not be reached, or stopped while the copy ran."
                       echo "# TYPE backup_last_artifact_quiesced gauge"
                       echo "backup_last_artifact_quiesced{${LABELS}} ${QMETRIC}"
                     fi

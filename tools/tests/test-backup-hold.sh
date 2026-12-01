@@ -80,7 +80,7 @@ case "$1" in
         # With FAKE_STOP_DURING_COPY the pod is being deleted by the time it
         # is asked a second time, as after a rollout lands mid-copy.
         n="$(cat "$CAPTURE.ids" 2>/dev/null || echo 0)"; echo $((n + 1)) > "$CAPTURE.ids"
-        if [[ -n "${FAKE_STOP_DURING_COPY:-}" && "$n" -ge 1 ]]; then printf 'u1/2026-12-01T00:00:00Z/0'; else printf 'u1//0'; fi ;;
+        if [[ -n "${FAKE_DELETING:-}" ]] || [[ -n "${FAKE_STOP_DURING_COPY:-}" && "$n" -ge 1 ]]; then printf 'u1/2026-12-01T00:00:00Z/0'; else printf 'u1//0'; fi ;;
       *Ready*)       printf True ;;
     esac ;;
   exec)
@@ -157,6 +157,13 @@ grep -q 'the hold no longer covered it' <<<"$out" || fail "the released hold was
 meta="$(find "$work/backup" -name 'fwb-*.tar.gz.meta' | head -1)"
 grep -q '^quiesced=0$' "$meta" || fail "a copy whose hold was released was recorded as quiesced: $(cat "$meta")"
 echo "  ok: a stop during the copy marks the archive unquiesced"
+
+# A pod already being deleted when the hold was taken looks the same before
+# and after, and must still count.
+FAKE_DELETING=1 run
+meta="$(find "$work/backup" -name 'fwb-*.tar.gz.meta' | head -1)"
+grep -q '^quiesced=0$' "$meta" || fail "a copy from a pod already being deleted was recorded as quiesced: $(cat "$meta")"
+echo "  ok: a pod already terminating at the hold marks the archive unquiesced"
 
 # A cold copy (the server is not Ready but is meant to be running) is not the
 # world the map counted, so it is recorded without a count. The ledger is still
