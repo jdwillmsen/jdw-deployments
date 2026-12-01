@@ -156,7 +156,9 @@ hold_send() {
     if hold_lease_take; then
       rc=0
       timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- sh -c "$hold_guard_sh" guard "$BRIDGE_PORT" "$@" >/dev/null 2>&1 || rc=$?
-      [[ "${1:-}" == stop ]] && (( rc != 75 && rc != 76 )) && HOLD_KEEP=1
+      # 75 and 76 held the stop back and 77 failed the resume before it, so
+      # only those prove no stop was sent.
+      [[ "${1:-}" == stop ]] && (( rc != 75 && rc != 76 && rc != 77 )) && HOLD_KEEP=1
       case "$rc" in
         0) return 0 ;;
         75) HOLD_BY="the console bridge, which owes a save resume" ;;

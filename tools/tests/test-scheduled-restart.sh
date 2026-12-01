@@ -325,8 +325,8 @@ assert_contains "players are told a restart was called off" "called off" \
 assert_contains "a map snapshot ending inside the wait still restarts" '"event":"restarted"' \
   FAKE_OWED_CALLS=1 FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 4"
 
-# The Lease outlives the run only if the run is killed; otherwise the next
-# backup would wait out its whole lifetime.
+# The Lease outlives the run only if the run is killed or its stop was never
+# seen to land; otherwise the next backup would wait out its whole lifetime.
 reset
 out="$(run FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 4")"
 [[ "$out" == *'"event":"restarted"'* ]] || fail "the ordinary night did not restart: $out"
@@ -335,7 +335,12 @@ echo "  ok: the restart takes the Lease and gives it back"
 
 # The stop landed and the container never came back. Takes the full two-minute
 # poll, which is why this case is last.
-assert_contains "a stop that never restarts fails" "never restarted" \
-  FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 3"
+# The Lease stays with it: the server may still be shutting down, and a
+# backup holding saving under that stop would wedge it.
+reset
+out="$(run FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 3")"
+[[ "$out" == *"never restarted"* ]] || fail "a stop that never restarts did not fail: $out"
+[[ "$(lease_holder)" == restart-job ]] || fail "a stop never seen to land gave the Lease back: $(cat "$work/state/lease.json" 2>/dev/null)"
+echo "  ok: a stop that never restarts fails and keeps the Lease"
 
 echo "PASS"

@@ -8,7 +8,8 @@
 # write.
 #
 # The guard exec reads the bridge's resume gauge inside the server container.
-# FAKE_OWED is 0 (default), 1 or unreadable; FAKE_OWED_CALLS=N reports a resume
+# FAKE_OWED is 0 (default), 1 or unreadable; FAKE_GUARD_RC forces the guard's
+# exit code once the gauge reads clear; FAKE_OWED_CALLS=N reports a resume
 # owed for the first N guard calls and none after, FAKE_OWED_AFTER=N none for
 # the first N and owed after. A clear guard call is
 # rewritten to the plain `send-command` exec it ends in, so the suite's own
@@ -76,6 +77,7 @@ if [[ "$1" == exec && "$*" == *mc_console_bridge_snapshot_resume_owed* ]]; then
     1) exit 75 ;;
     unreadable) exit 76 ;;
   esac
+  [[ -n "${FAKE_GUARD_RC:-}" ]] && exit "$FAKE_GUARD_RC"
   # ... -- sh -c <script> guard <port> <command...>
   args=("$@")
   for i in "${!args[@]}"; do [[ "${args[$i]}" == -- ]] && break; done

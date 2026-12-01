@@ -96,7 +96,7 @@ assert '|= `"event":"skipped_hold"`' in rule["expr"], rule["expr"]
 for container in ("scheduled-restart", "version-check", "watchdog"):
     assert re.search(r'container=~"([^"]*)"', rule["expr"]).group(1).split("|").count(container) == 1, (container, rule["expr"])
 PY
-echo "  ok: every stopper and pauser carries the same lock, a Lease lifetime of its own deadline, and pinned RBAC"
+echo "  ok: every stopper and pauser carries the same lock, a Lease lifetime of its deadline plus its exit grace, and pinned RBAC"
 echo "  ok: the hold-wedge watchdog is left out, and a skipped stop raises a warning"
 
 mkdir -p "$work/bin" "$work/state"
@@ -207,6 +207,10 @@ reset; run -- then-release 0 save hold
 check "$(holder)" "" "release after a hold"
 reset; run BRIDGE_PORT=8766 FAKE_OWED=1 -- then-release 0 stop
 check "$(holder)" "" "release after a stop the bridge held back"
+reset; run BRIDGE_PORT=8766 FAKE_OWED=unreadable -- then-release 0 stop
+check "$(holder)" "" "release after a stop an unreadable gauge held back"
+reset; run BRIDGE_PORT=8766 FAKE_GUARD_RC=77 -- then-release 0 stop
+check "$(holder)" "" "release after a resume that failed before the stop"
 echo "  ok: a stop that may have reached the server keeps the Lease past release"
 
 reset; stage other-job 0 600; run -- release

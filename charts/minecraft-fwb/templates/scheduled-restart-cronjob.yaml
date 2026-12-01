@@ -377,7 +377,7 @@ spec:
                       now="$(server_state)"
                       if [[ -n "$now" && "$now" != "$before" ]]; then
                         restarted="$now"
-                      HOLD_KEEP=0
+                        HOLD_KEEP=0
                         break
                       fi
                       sleep 3

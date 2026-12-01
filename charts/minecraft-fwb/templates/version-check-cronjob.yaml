@@ -482,6 +482,12 @@ spec:
                   }
 
                   before="$(server_state)"
+                  # An empty reading would make the first good poll look like
+                  # the restart and give the Lease back mid-shutdown.
+                  if [[ -z "$before" ]]; then
+                    emit failed "could not read $SERVER_POD state; not stopping a server whose restart cannot be verified"
+                    exit 1
+                  fi
                   # Only a map snapshot can pause saving while this job holds
                   # the lock.
                   rc=0
