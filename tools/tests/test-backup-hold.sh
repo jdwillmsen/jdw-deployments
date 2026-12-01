@@ -76,6 +76,11 @@ case "$1" in
         printf 'mcmap_world_census_last_success_timestamp_seconds %s\n' "$(date +%s)" ;;
       *statefulset*) printf 1 ;;
       *phase*)       printf "${FAKE_PHASE:-Running}" ;;
+      *metadata.uid*)
+        # With FAKE_STOP_DURING_COPY the pod is being deleted by the time it
+        # is asked a second time, as after a rollout lands mid-copy.
+        n="$(cat "$CAPTURE.ids" 2>/dev/null || echo 0)"; echo $((n + 1)) > "$CAPTURE.ids"
+        if [[ -n "${FAKE_STOP_DURING_COPY:-}" && "$n" -ge 1 ]]; then printf 'u1/2026-12-01T00:00:00Z/0'; else printf 'u1//0'; fi ;;
       *Ready*)       printf True ;;
     esac ;;
   exec)
@@ -109,7 +114,7 @@ chmod +x "$work/bin/kubectl"
 
 rc=0
 run() {
-  : > "$work/sent"; rm -rf "$work/backup"; mkdir -p "$work/backup"
+  : > "$work/sent"; rm -f "$work/sent.ids"; rm -rf "$work/backup"; mkdir -p "$work/backup"
   rc=0
   out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" FAKE_MANIFEST="$manifest" MIN_BYTES=1 \
     timeout 120 bash "$work/backup.sh" 2>&1)" || rc=$?
@@ -142,6 +147,16 @@ grep -q '^ldb_files=1$' "$meta" || fail "the table-file count was not recorded: 
 grep -q '^backup_archive_chunks{' "$work/archive-metrics.txt" || fail "per-archive metrics were not written"
 grep -q '^backup_archive_chunks{' "$work/metrics.txt" || fail "per-archive metrics did not reach the published payload"
 echo "  ok: a held archive is recorded with the census count"
+
+# A pod stop sends the server `save resume` before `stop`, which releases this
+# job's hold as well. The copy is kept, but not recorded as quiesced.
+FAKE_STOP_DURING_COPY=1 run
+[ "$rc" -eq 0 ] || fail "a backup whose server stopped mid-copy exited $rc: $out"
+grep -q 'copied 3 files under hold' <<<"$out" || fail "the held copy was not kept: $out"
+grep -q 'the hold no longer covered it' <<<"$out" || fail "the released hold was not reported: $out"
+meta="$(find "$work/backup" -name 'fwb-*.tar.gz.meta' | head -1)"
+grep -q '^quiesced=0$' "$meta" || fail "a copy whose hold was released was recorded as quiesced: $(cat "$meta")"
+echo "  ok: a stop during the copy marks the archive unquiesced"
 
 # A cold copy (the server is not Ready but is meant to be running) is not the
 # world the map counted, so it is recorded without a count. The ledger is still
