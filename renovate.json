@@ -66,7 +66,7 @@
       "automerge": true
     },
     {
-      "description": "The crew lab's worker. It runs only against the lab server in its own app, never FWB, so a bump recreates the crew pods and nothing players are connected to moves. That is what makes it safe to merge unattended.",
+      "description": "The crew lab's worker. A bump recreates crew pods, which reconnect on their own, and never touches a server or its volume. That is what makes it safe to merge unattended. The FWB AFK bot that runs crew is narrowed by the rule after the afk bot rule.",
       "matchPackageNames": [
         "ghcr.io/jdwillmsen/minecraft-crew"
       ],
@@ -92,6 +92,38 @@
         "at any time"
       ],
       "groupName": "afk bot"
+    },
+    {
+      "description": "The FWB AFK bot that runs crew in idle mode. A patch carries dependency and protocol bumps, and it merges at any time for the afk bot rule's reason: a bot that waits for a human is offline after a Mojang release. A minor is crew's lab work: it waits for a human, since an untested change there takes a players' bot offline.",
+      "matchPackageNames": [
+        "ghcr.io/jdwillmsen/minecraft-crew"
+      ],
+      "matchFileNames": [
+        "charts/minecraft-fwb/values.yaml"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "digest"
+      ],
+      "automerge": true,
+      "schedule": [
+        "at any time"
+      ],
+      "groupName": "fwb crew bot"
+    },
+    {
+      "description": "Crew minors on FWB wait for a human; see the rule above.",
+      "matchPackageNames": [
+        "ghcr.io/jdwillmsen/minecraft-crew"
+      ],
+      "matchFileNames": [
+        "charts/minecraft-fwb/values.yaml"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "automerge": false
     },
     {
       "description": "The wildlife add-on packs' image runs as an init container on the game server pod, so a bump restarts the world. The tag moves by hand, when a pack changes, together with tools/crew-lab-kit-rev.py --write, which puts the new tag into UNIT_KIT_REV so the unit-kit gate holds the restart until nobody is online. It matches a different package from the map-pack rule below, so their order does not matter.",
