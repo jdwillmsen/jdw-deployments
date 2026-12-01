@@ -76,8 +76,11 @@ if action == "take":
     if live and holder != me:
         print(holder)
         sys.exit(1)
-    stamp = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    spec = {"holderIdentity": me, "leaseDurationSeconds": int(seconds), "acquireTime": stamp, "renewTime": stamp}
+    # A re-take by the live holder keeps its stamps: renewing would let a job
+    # killed at its deadline block the others for longer than it could run.
+    if not (live and holder == me):
+        stamp = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        spec = {"holderIdentity": me, "leaseDurationSeconds": int(seconds), "acquireTime": stamp, "renewTime": stamp}
 else:
     if holder != me:
         sys.exit(1)
@@ -113,12 +116,21 @@ hold_lease_release() {
 
 # Runs inside the server container. Reading the gauge in the same exec as the
 # command leaves a bridge snapshot milliseconds, not a kubectl round trip, to
-# start in between. 75: the bridge owes a resume; 76: the gauge is unreadable.
+# start in between. An empty port skips the gauge (no bridge).
+#   75 the bridge owes a resume; 76 the gauge is unreadable; 77 the resume
+#   before a stop was not delivered, so the stop was not sent
+# A stop resumes saving first: a pause whose job was killed before its resume
+# ran outlives that job's Lease, shows on no gauge, and a stop on top of it
+# never exits. The stopper holds the Lease and has just read no bridge pause,
+# so no live owner's pause is undone.
 hold_guard_sh='
-owed="$(curl -s -m 5 "http://127.0.0.1:$1/metrics" | awk "\$1 == \"mc_console_bridge_snapshot_resume_owed\" { print \$2 }")"
+if [ -n "$1" ]; then
+  owed="$(curl -s -m 5 "http://127.0.0.1:$1/metrics" | awk "\$1 == \"mc_console_bridge_snapshot_resume_owed\" { print \$2 }")"
+  case "$owed" in 0) ;; 1) exit 75 ;; *) exit 76 ;; esac
+fi
 shift
-case "$owed" in 0) ;; 1) exit 75 ;; *) exit 76 ;; esac
 [ "$#" -eq 0 ] && exit 0
+if [ "$1" = stop ]; then send-command save resume >/dev/null || exit 77; fi
 exec send-command "$@"
 '
 
@@ -134,11 +146,6 @@ hold_send() {
   deadline=$(( SECONDS + wait ))
   while :; do
     if hold_lease_take; then
-      if [[ -z "$BRIDGE_PORT" ]]; then
-        (( $# == 0 )) && return 0
-        timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command "$@" >/dev/null 2>&1 && return 0
-        return 2
-      fi
       rc=0
       timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- sh -c "$hold_guard_sh" guard "$BRIDGE_PORT" "$@" >/dev/null 2>&1 || rc=$?
       case "$rc" in

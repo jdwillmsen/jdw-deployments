@@ -151,9 +151,14 @@ reset; stage other-job 700 600; run -- 0 stop
 check "$out" "rc=0 by=" "an expired Lease"; check "$(calls)" "sent: stop" "an expired Lease"; check "$(holder)" job-a "an expired Lease"
 echo "  ok: an expired Lease is taken over, so a crashed holder cannot block anyone for good"
 
-reset; stage job-a 0 600; run -- 0 stop
+reset; stage job-a 300 600; run -- 0 stop
 check "$out" "rc=0 by=" "this job's own Lease"
-echo "  ok: this job's own Lease is taken again"
+age="$(python3 -c 'import datetime, json, sys
+r = json.load(open(sys.argv[1]))["spec"]["renewTime"]
+t = datetime.datetime.strptime(r.split(".")[0], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+print(int((datetime.datetime.now(datetime.timezone.utc) - t).total_seconds()))' "$work/state/lease.json")"
+(( age >= 290 )) || fail "a re-take renewed the Lease (renewed ${age}s ago), so a job killed at its deadline would outlast it"
+echo "  ok: this job's own Lease is taken again without renewing it"
 
 reset; echo 'not json' > "$work/state/lease.json"; run -- 0 stop
 check "${out%% *}" rc=1 "an unreadable Lease"; check "$(calls)" "" "an unreadable Lease"
@@ -194,5 +199,48 @@ check "$(holder)" other-job "release by another job"
 reset; stage job-a 0 600; run -- release
 check "$(holder)" "" "release by the holder"
 echo "  ok: only the holder releases the Lease"
+
+# The guard itself, as the server container's sh runs it: no shim answers for
+# it here, so its metric parsing and exit codes are what is under test.
+HOSTNAME=guard bash -c '. "$1"; printf "%s" "$hold_guard_sh"' _ "$work/lib.sh" > "$work/guard.sh"
+mkdir -p "$work/gbin"
+cat > "$work/gbin/curl" <<'CURL'
+#!/bin/sh
+[ "$FAKE_CURL" = down ] && exit 7
+printf '# HELP mc_console_bridge_snapshot_resume_owed 1 while a pause may be in place\n'
+printf '# TYPE mc_console_bridge_snapshot_resume_owed gauge\n'
+printf 'mc_console_bridge_snapshot_resume_owed %s\n' "$FAKE_GAUGE"
+printf 'mc_console_bridge_snapshot_hold_active_seconds 0\n'
+CURL
+cat > "$work/gbin/send-command" <<'SEND'
+#!/bin/sh
+echo "$*" >> "$GUARD_LOG"
+[ "$*" = "save resume" ] && [ "$FAKE_RESUME" = fail ] && exit 1
+exit 0
+SEND
+chmod +x "$work/gbin/curl" "$work/gbin/send-command"
+shells=(dash)
+command -v busybox >/dev/null && shells+=(busybox)
+# guard <gauge> <port> [command...]; prints "<exit code> <commands sent, |-joined>"
+guard() {
+  local gauge="$1" rc=0 sh=("$shell")
+  shift
+  [[ "$shell" == busybox ]] && sh+=(sh)
+  : > "$work/guard.log"
+  env PATH="$work/gbin:/usr/bin:/bin" GUARD_LOG="$work/guard.log" FAKE_GAUGE="$gauge" \
+    "${sh[@]}" -c "$(cat "$work/guard.sh")" guard "$@" || rc=$?
+  echo "$rc $(paste -sd'|' "$work/guard.log")"
+}
+for shell in "${shells[@]}"; do
+  out="$(guard 0 8766 stop)"; check "$out" "0 save resume|stop" "$shell: a clear gauge before a stop"
+  out="$(guard 0 8766 save hold)"; check "$out" "0 save hold" "$shell: a clear gauge before a hold"
+  out="$(guard 0 8766)"; check "$out" "0 " "$shell: a clear gauge with no command"
+  out="$(guard 1 8766 stop)"; check "$out" "75 " "$shell: an owed resume"
+  out="$(guard 0.0 8766 stop)"; check "$out" "76 " "$shell: an unexpected gauge value"
+  out="$(FAKE_CURL=down guard 0 8766 stop)"; check "$out" "76 " "$shell: an unreachable bridge"
+  out="$(guard 1 '' stop)"; check "$out" "0 save resume|stop" "$shell: no bridge"
+  out="$(FAKE_RESUME=fail guard 0 8766 stop)"; check "$out" "77 save resume" "$shell: an undelivered resume"
+  echo "  ok: $shell: the real guard parses the gauge, resumes before a stop, and refuses on anything else"
+done
 
 echo PASS
