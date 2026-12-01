@@ -27,6 +27,7 @@ rules:
     resources: ["pods/exec"]
     resourceNames: ["{{ include "backup.serverPod" . }}"]
     verbs: ["create"]
+{{- include "saveHold.rbac" . | nindent 2 }}
   # No statefulsets grant, and no pod delete. The restart is the server
   # exiting its own process and the kubelet bringing the container back in
   # place; both of the wider verbs would instead recreate the pod and migrate

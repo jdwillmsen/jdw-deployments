@@ -23,6 +23,7 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+{{- include "saveHold.rbac" . | nindent 2 }}
   # An absent server has two meanings and only the desired replica count tells
   # them apart: scaled to zero is somebody's decision, one-or-more-but-absent
   # is a fault. Read-only, and scoped to the one workload it asks about.

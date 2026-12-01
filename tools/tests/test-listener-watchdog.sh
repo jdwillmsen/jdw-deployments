@@ -32,6 +32,9 @@ fi
 exit 0
 SHIM
 chmod +x "$work/bin/kubectl"
+cat "$here/tools/tests/save-hold-shim.sh" "$work/bin/kubectl" > "$work/kubectl.full"
+mv "$work/kubectl.full" "$work/bin/kubectl"
+chmod +x "$work/bin/kubectl"
 
 for chart in minecraft-fwb crew-lab proving-grounds fwb-seed; do
   helm template x "$here/charts/$chart" -f "$here/charts/$chart/values.yaml" | python3 -c "
@@ -47,7 +50,8 @@ for d in yaml.safe_load_all(sys.stdin):
     rm -rf "$work/state"; mkdir -p "$work/state"
     local out
     out="$(env PATH="$work/bin:$PATH" STATE_DIR="$work/state" SERVER_POD=server-0 SERVER_CONTAINER=server \
-        SIGNAL_PORT=31132 MIN_AGE_SECONDS=360 "$@" bash "$work/$chart.sh" 2>&1)" || true
+        SIGNAL_PORT=31132 MIN_AGE_SECONDS=360 HOSTNAME=watchdog-job HOLD_LEASE=minecraft-fwb-save-hold \
+        HOLD_LEASE_SECONDS=120 HOLD_WAIT_SECONDS=0 HOLD_POLL_SECONDS=1 BRIDGE_PORT=8766 "$@" bash "$work/$chart.sh" 2>&1)" || true
     printf '%s\n%s' "$out" "$(cat "$work/state/calls" 2>/dev/null || true)"
   }
   has() { local name="$1" needle="$2"; shift 2; local o; o="$(run "$@")"; [[ "$o" == *"$needle"* ]] || fail "$chart: $name: wanted '$needle' in: $o"; echo "  ok: $chart: $name"; }
@@ -63,6 +67,12 @@ for d in yaml.safe_load_all(sys.stdin):
   has   "an unreadable socket table is reported" '"event":"unverified"' FAKE_LISTEN=unreadable
   lacks "a stopped container is skipped" __STOP_CALLED__ FAKE_LISTEN=no FAKE_STARTED=
   has   "an undelivered stop fails loudly" '"event":"failed"' FAKE_LISTEN=no FAKE_STOP_OK=no
+  if [[ "$chart" == minecraft-fwb ]]; then
+    # Saving held is the one state in which a stop never finishes. The next
+    # run, five minutes on, looks again.
+    lacks "a resume the bridge owes gets no stop" __STOP_CALLED__ FAKE_LISTEN=no FAKE_OWED=1
+    has   "a held save is skipped, not failed" '"event":"skipped_hold"' FAKE_LISTEN=no FAKE_OWED=1
+  fi
 done
 
 # The two side servers are parameterised by release name and port; the shim
