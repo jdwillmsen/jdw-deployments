@@ -402,11 +402,13 @@ spec:
               missing, run `save resume` from the console. "A previous save
               has not been completed" is not a resume: the server says it
               while a hold is still in force too (2026-11-22), which is why
-              the bridge keeps the debt on it. Once the server log shows saving
-              is on, restart the console-bridge container to clear the alert.
-              The nightly backup
-              also resumes saving when it finishes. If the server is also not
-              ready it is stuck mid-stop and ignores the console.
+              the bridge keeps the debt on it. A manual `save resume` or the
+              nightly backup's own resume turns saving back on but does not
+              clear the alert, because a server holding nothing answers the
+              bridge the same way. Once the server log shows saving is on,
+              restart the console-bridge container to clear the alert. If
+              the server is also not ready it is stuck mid-stop and ignores
+              the console.
 {{- if .Values.holdWedgeWatchdog.enabled }} The
               hold-wedge watchdog kills its process after
               {{ .Values.holdWedgeWatchdog.wedgeSeconds }}s not ready, but only
