@@ -491,8 +491,10 @@ crew:
       squad: lab-bravo
       sharedVolume: true
     # The idle-mode stand-in for an FWB AFK bot (JDW-375). It sits on a
-    # cushion placed on the hub floor and faces west. No camera, as on FWB,
-    # so its memory reads as an FWB bot's would.
+    # cushion two blocks east of the hub spawn and faces west. An offline lab
+    # player keeps no position between sessions and always joins at the spawn,
+    # so the seat has to be within reach of it; an FWB bot rejoins where it
+    # left. No camera, as on FWB, so its memory reads as an FWB bot's would.
     - id: crew-27
       name: Amber
       imageTag: "1.93.1"
@@ -501,7 +503,7 @@ crew:
       idle:
         facing: 90
         stow: true
-        seat: "20.5,63,-419.5"
+        seat: "2.5,64.5,-399.5"
         viewDistance: 12
         presence:
           default: present
