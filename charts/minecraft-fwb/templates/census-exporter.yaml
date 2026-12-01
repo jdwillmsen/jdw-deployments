@@ -83,6 +83,14 @@ spec:
                   exit 1 ;;
               esac
 
+              # The refresh loop compares against this number; a non-numeric
+              # or zero value would make it spin without sleeping.
+              case "$REFRESH_SECONDS" in
+                ''|*[!0-9]*|0)
+                  echo "FATAL: REFRESH_SECONDS is '$REFRESH_SECONDS', not a positive number" >&2
+                  exit 1 ;;
+              esac
+
               # Says whether what is being served came from a census run at
               # all. Without it, a census that has never reported and a census
               # reporting a world with nothing in it are the same empty answer
@@ -109,39 +117,59 @@ spec:
                 echo "mc_census_exporter_start_time_seconds ${STARTED}"
               }
 
+              # httpd runs as a child and the shell stays PID 1. The kernel
+              # drops a signal that has no handler when it is sent to a PID
+              # namespace's init from inside it, so a refresh loop that ran
+              # beside a PID 1 httpd could not stop it: `kill 1` returned 0,
+              # the pod stayed Ready serving a frozen payload, and the
+              # never-reported and stale rules then judged a healthy census by
+              # it. Pod shutdown also always waited out the grace period, since
+              # httpd as PID 1 has no SIGTERM handler either.
+              #
+              # With the shell as PID 1 either half dying ends the container:
+              # httpd exiting ends the loop below, and the loop failing under
+              # set -e ends the shell, which is the container.
+              #
+              # The .txt suffix is load-bearing: it is what makes busybox httpd
+              # answer text/plain with no MIME configuration to get wrong.
+              httpd -f -v -p "$PORT" -h "$OUT" &
+              HTTPD=$!
+              trap 'kill "$HTTPD" 2>/dev/null; exit 0' TERM INT
+
               # Copied out of the ConfigMap mount rather than served from it:
               # the mount is a symlink farm the kubelet swaps atomically, and
               # serving a plain file avoids depending on how the web server
               # treats those symlinks.
               #
-              # The refresher runs beside httpd rather than in front of it, so
-              # a failed read does not end the container while httpd carries on
-              # serving a frozen file -- a stale payload still parses, so the
-              # scrape would stay green with nothing behind it alive. A blip is
-              # tolerated; anything that ends the loop takes PID 1 with it,
-              # where a restart is visible.
-              (
-                trap 'kill 1' EXIT
-                while true; do
-                  if [ -s "$SRC" ]; then
-                    { cat "$SRC" && reported 1; } > "$OUT/.metrics.tmp" 2>/dev/null || :
-                  else
-                    reported 0 > "$OUT/.metrics.tmp" 2>/dev/null || :
-                  fi
-                  # Never publish a half-written payload: Prometheus rejects
-                  # the whole scrape on one malformed line. The reported gauge
-                  # is written last and both branches are &&-chained, so a
-                  # payload carrying it is one that was written in full.
-                  if grep -q '^mc_census_reported ' "$OUT/.metrics.tmp" 2>/dev/null; then
-                    mv "$OUT/.metrics.tmp" "$OUT/metrics.txt"
-                  fi
-                  sleep "$REFRESH_SECONDS"
+              # A blip is tolerated and an exit is fatal: the copy may fail
+              # without ending the loop, but a failure to publish ends the
+              # shell and so the container, where a restart is visible.
+              while kill -0 "$HTTPD" 2>/dev/null; do
+                if [ -s "$SRC" ]; then
+                  { cat "$SRC" && reported 1; } > "$OUT/.metrics.tmp" 2>/dev/null || :
+                else
+                  reported 0 > "$OUT/.metrics.tmp" 2>/dev/null || :
+                fi
+                # Never publish a half-written payload: Prometheus rejects
+                # the whole scrape on one malformed line. The reported gauge
+                # is written last and both branches are &&-chained, so a
+                # payload carrying it is one that was written in full.
+                if grep -q '^mc_census_reported ' "$OUT/.metrics.tmp" 2>/dev/null; then
+                  mv "$OUT/.metrics.tmp" "$OUT/metrics.txt"
+                fi
+                # Slept a second at a time, each backgrounded and waited on:
+                # the TERM trap then runs at once instead of after a sleep
+                # that outlasts the grace period, and httpd's death is seen
+                # within a second instead of a whole refresh interval later.
+                n=0
+                while [ "$n" -lt "$REFRESH_SECONDS" ] && kill -0 "$HTTPD" 2>/dev/null; do
+                  sleep 1 &
+                  wait $!
+                  n=$((n + 1))
                 done
-              ) &
-
-              # The .txt suffix is load-bearing: it is what makes busybox httpd
-              # answer text/plain with no MIME configuration to get wrong.
-              exec httpd -f -v -p "$PORT" -h "$OUT"
+              done
+              echo "FATAL: httpd exited" >&2
+              exit 1
           readinessProbe:
             httpGet:
               path: /metrics.txt
