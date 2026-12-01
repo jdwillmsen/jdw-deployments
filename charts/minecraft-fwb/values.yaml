@@ -3086,6 +3086,10 @@ saveHold:
   # copying without a hold of their own: a cold copy for the backup, no
   # snapshot for the census.
   pauseWaitSeconds: 60
+  # Added to each job's activeDeadlineSeconds for its Lease: a job killed at
+  # its deadline still runs its EXIT trap, and so its resume, for up to its
+  # termination grace period (30s, the default, in every holder).
+  exitGraceSeconds: 60
   pollSeconds: 10
   alert:
     enabled: true

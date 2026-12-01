@@ -160,9 +160,5 @@ spec:
                     emit failed "could not deliver stop to $SERVER_POD"
                     exit 1
                   fi
-                  # The Lease stays until it expires: released now, a backup
-                  # or census could take it and hold saving on a server that
-                  # is still shutting down and reads Ready.
-                  trap - EXIT
                   emit stopped "stop delivered; the kubelet restarts the container in place"
 {{- end }}
