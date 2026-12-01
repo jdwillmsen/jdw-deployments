@@ -38,6 +38,12 @@ done
 if render --set backup.offsite.enabled=true --set backup.offsite.driveBudgetBytes=6Gi >/dev/null 2>&1; then
   fail "a budget with a Gi suffix was accepted"
 fi
+# A zero interval would rewrite the exporter's payload in a busy loop.
+for v in 0 -5 abc; do
+  if render --set backup.offsite.enabled=true --set-string backup.offsite.exporter.refreshSeconds="$v" >/dev/null 2>&1; then
+    fail "an exporter refresh interval of '$v' was accepted"
+  fi
+done
 echo "ok: a budget with a Gi suffix is refused"
 if render --set backup.offsite.enabled=true --set-string backup.minBytes=100MB >/dev/null 2>&1; then
   fail "a minBytes with a unit suffix was accepted"
