@@ -41,8 +41,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bot
-          image: "{{ .Values.bot.image.repository }}:{{ .Values.bot.image.tag }}"
-          imagePullPolicy: {{ .Values.bot.image.pullPolicy }}
+          {{- $img := ternary .Values.bot.crew.image .Values.bot.image .Values.bot.crew.enabled }}
+          image: "{{ $img.repository }}:{{ $img.tag }}"
+          imagePullPolicy: {{ $img.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -63,6 +64,14 @@ spec:
               value: {{ .Values.skins.theme | quote }}
             - name: SKIN_DIR
               value: /skins
+            {{- if .Values.bot.crew.enabled }}
+            # Crew reads every other variable here under the same name and
+            # default as afkbot, token cache included, so the swap is the
+            # image and this. Status stays on loopback and the camera off,
+            # both crew's defaults: a bot's position is a base location.
+            - name: CREW_MODE
+              value: idle
+            {{- end }}
             {{- if .Values.global.presence.enabled }}
             {{- $actor := include "actors.forValuesKey" (dict "root" . "key" "bot") | fromJson }}
             # PRESENCE_DEFAULT is what the bot acts on until the agent first
