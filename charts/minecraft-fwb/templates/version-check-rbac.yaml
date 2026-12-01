@@ -49,6 +49,7 @@ rules:
     resources: ["pods/exec"]
     resourceNames: ["{{ include "backup.serverPod" . }}"]
     verbs: ["create"]
+{{- include "saveHold.rbac" . | nindent 2 }}
   # No statefulsets grant. This job used to restart production by patching the
   # pod template's annotations, which recreates the pod and migrates the world
   # volume. It now stops the server over its console instead and lets the

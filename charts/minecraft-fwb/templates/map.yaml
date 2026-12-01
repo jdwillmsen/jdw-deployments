@@ -394,9 +394,13 @@ spec:
               server has not confirmed the resume for ten minutes. The bridge
               keeps retrying and refuses new snapshots meanwhile. Check the
               server log for "Changes to the world are resumed"; if it is
-              missing, run `save resume` from the console. The nightly backup
-              also resumes saving when it finishes. If the server is also not
-              ready it is stuck mid-stop and ignores the console.
+              missing, run `save resume` from the console. While it is owed
+              the backup copies cold, the census skips its snapshot and the
+              nightly restart is skipped, so none of them pause or stop the
+              server under it. A resume still owed after the server process
+              restarted is stale and clears only when the console-bridge
+              container restarts. If the server is also not ready it is stuck
+              mid-stop and ignores the console.
 {{- if .Values.holdWedgeWatchdog.enabled }} The
               hold-wedge watchdog kills its process after
               {{ .Values.holdWedgeWatchdog.wedgeSeconds }}s not ready, but only

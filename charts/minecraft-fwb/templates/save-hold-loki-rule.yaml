@@ -1,0 +1,33 @@
+{{- if .Values.saveHold.alert.enabled }}
+# A stop skipped because saving stayed held is logged and nothing else: the
+# jobs exit 0 so a late restart does not page as a failed Job. A warning, since
+# the next run tries again; repeated skips usually mean a resume the bridge
+# still owes, which JdwillmsenMinecraftSaveResumeOwed pages for on its own.
+#
+# Same ruler and namespace constraint as world-integrity-loki-rule.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-save-hold-loki-rules
+  namespace: {{ .Release.Namespace }}
+  labels:
+    loki_rule: "true"
+data:
+  minecraft-fwb-save-hold.yaml: |
+    groups:
+      - name: minecraft-fwb-save-hold
+        interval: 1m
+        rules:
+          - alert: JdwillmsenMinecraftStopSkippedForSaveHold
+            # Selected by container, not pod: this cluster's log pipeline ships
+            # no `pod` stream label. Matched on the JSON key and value together
+            # so the server's console, where players type, cannot raise it.
+            expr: |
+              sum(count_over_time({namespace="{{ .Release.Namespace }}", container=~"scheduled-restart|version-check|watchdog"} |= `"event":"skipped_hold"` [1h])) > 0
+            labels:
+              severity: warning
+              namespace: {{ .Release.Namespace }}
+            annotations:
+              summary: "Minecraft FWB skipped a restart because world saving was held"
+              description: "A restart or a listener-watchdog stop found world saving paused for longer than it may wait, and did not stop the server: a stop while saving is held never finishes. The job log's skipped_hold line names the holder. A Lease holder (backup or census job) clears when that job ends. If it names the console bridge, check JdwillmsenMinecraftSaveResumeOwed: a resume it still owes after a server-only restart is stale and clears only when the bridge container restarts."
+{{- end }}

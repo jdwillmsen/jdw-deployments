@@ -152,6 +152,11 @@ fi
 exit 0
 SHIM
 chmod +x "$work/bin/kubectl"
+# The save-hold Lease and the bridge's gauge are answered first, by the fake
+# every job that takes the lock shares.
+cat "$here/tools/tests/save-hold-shim.sh" "$work/bin/kubectl" > "$work/kubectl.full"
+mv "$work/kubectl.full" "$work/bin/kubectl"
+chmod +x "$work/bin/kubectl"
 
 # LEAD_SECONDS=1 keeps the countdown out of the runtime while still walking the
 # announcement path -- the milestone loop skips every milestone above the lead,
@@ -164,6 +169,8 @@ run() {
   local out
   out="$(timeout 200 env PATH="$work/bin:$PATH" STATE_DIR="$work/state" \
       SERVER_POD=server-0 SERVER_CONTAINER=server LEAD_SECONDS=1 \
+      HOSTNAME=restart-job HOLD_LEASE=minecraft-fwb-save-hold HOLD_LEASE_SECONDS=2400 \
+      HOLD_WAIT_SECONDS=2 HOLD_STOP_WAIT_SECONDS=2 HOLD_POLL_SECONDS=1 BRIDGE_PORT=8766 \
       "$@" bash "$work/restart.sh" 2>&1)" || true
   # The recorded exec calls are part of what a case asserts on, so they are
   # folded into the output the assertions match against.
@@ -287,6 +294,44 @@ __STOP_CALLED__" \
   FAKE_LISTEN=unreadable FAKE_STATE="uid-1 3"
 assert_contains "an unreadable socket table is reported, not guessed" "is unverified" \
   FAKE_LISTEN=unreadable FAKE_STATE="uid-1 3"
+
+# Saving held is the one state in which a stop never finishes, so a held
+# save must never meet a stop, from either kind of holder: a backup or census
+# job through the Lease, or a map snapshot through the bridge's gauge. A
+# skipped night is not a failed Job, which would page.
+lease_holder() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["spec"].get("holderIdentity", ""))' "$work/state/lease.json" 2>/dev/null || true; }
+reset
+STATE_DIR="$work/state" "$work/bin/kubectl" __stage_lease minecraft-fwb-backup-abc 0 3600
+out="$(run FAKE_LOGS="There are 2/20 players online: a, b")"
+[[ "$out" != *__STOP_CALLED__* ]] || fail "a stop was sent while a backup held saving: $out"
+[[ "$out" == *'"event":"skipped_hold"'* && "$out" == *minecraft-fwb-backup-abc* ]] || fail "a skip for a held save did not name the holder: $out"
+[[ "$out" != *__TELLRAW__* ]] || fail "players were warned of a restart that could not happen: $out"
+[[ "$out" != *'"event":"failed"'* ]] || fail "a skipped night failed the run: $out"
+[[ "$(lease_holder)" == minecraft-fwb-backup-abc ]] || fail "the backup's Lease was not left alone"
+echo "  ok: a backup or census holding saving gets no stop and no countdown, and the night is skipped quietly"
+
+assert_missing "a resume the bridge owes gets no stop" "__STOP_CALLED__" FAKE_OWED=1
+assert_contains "a resume the bridge owes is named in the skip" "owes a save resume" FAKE_OWED=1
+assert_missing "an unreadable bridge gauge gets no stop" "__STOP_CALLED__" FAKE_OWED=unreadable
+
+# A map snapshot starting during the countdown: the pre-check passed, the
+# stop's own check does not.
+assert_missing "a map snapshot during the countdown gets no stop" "__STOP_CALLED__" \
+  FAKE_OWED_AFTER=1 FAKE_LOGS="There are 2/20 players online: a, b"
+assert_contains "players are told a restart was called off" "called off" \
+  FAKE_OWED_AFTER=1 FAKE_LOGS="There are 2/20 players online: a, b"
+
+# A snapshot that ends inside the wait only delays the night.
+assert_contains "a map snapshot ending inside the wait still restarts" '"event":"restarted"' \
+  FAKE_OWED_CALLS=1 FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 4"
+
+# The Lease outlives the run only if the run is killed; otherwise the next
+# backup would wait out its whole lifetime.
+reset
+out="$(run FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 4")"
+[[ "$out" == *'"event":"restarted"'* ]] || fail "the ordinary night did not restart: $out"
+[[ -f "$work/state/lease.json" && -z "$(lease_holder)" ]] || fail "the restart did not release the save-hold Lease: $(cat "$work/state/lease.json" 2>/dev/null)"
+echo "  ok: the restart takes the Lease and gives it back"
 
 # The stop landed and the container never came back. Takes the full two-minute
 # poll, which is why this case is last.

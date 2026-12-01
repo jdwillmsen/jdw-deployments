@@ -30,6 +30,7 @@ data:
 
     NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
     OUT=/snapshot
+{{ include "saveHold.lib" . | indent 4 }}
 
     # Clears the tree on the way out. A half-copied world with no marker is
     # already unreadable to the census, which keys off the marker alone -- but
@@ -42,9 +43,18 @@ data:
       exit 0
     }
 
-    # Always resume, even if the copy fails partway. Leaving the server held
-    # would silently stop it persisting anything at all.
-    resume() { timeout 15s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command save resume >/dev/null 2>&1 || true; }
+    # Always resume a hold this job may have sent, even if the copy fails
+    # partway. Leaving the server held would silently stop it persisting
+    # anything at all. Never resume one it did not send: that pause belongs to
+    # someone still copying.
+    HELD=0
+    resume() {
+      (( HELD )) || return 0
+      if timeout 15s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command save resume >/dev/null 2>&1; then
+        HELD=0
+        hold_lease_release
+      fi
+    }
 
     [[ -w "$OUT" ]] || { echo "census-snapshot: $OUT is not writable" >&2; exit 1; }
 
@@ -59,7 +69,17 @@ data:
     # never fire, and a line that reads as a safety net but is not is worse
     # than no line.
     trap resume EXIT
-    timeout 15s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command save hold || give_up "save hold was refused"
+    # Through the shared lock, and not while the console bridge owes a resume:
+    # the bridge keeps sending `save resume` until the server confirms one,
+    # which would turn saving back on partway through this copy.
+    HELD=1
+    rc=0
+    hold_send "$HOLD_WAIT_SECONDS" save hold || rc=$?
+    if (( rc == 1 )); then
+      HELD=0
+      give_up "saving is held by $HOLD_BY"
+    fi
+    (( rc == 0 )) || give_up "save hold was refused"
 
     # The world is as of the hold, not as of whenever the copy happened to
     # finish, and the provenance line in the report describes the state that

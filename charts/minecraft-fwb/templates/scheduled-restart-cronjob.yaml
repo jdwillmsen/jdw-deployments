@@ -67,6 +67,9 @@ spec:
                   value: {{ include "backup.serverStatefulSet" . }}
                 - name: LEAD_SECONDS
                   value: {{ .Values.scheduledRestart.leadSeconds | quote }}
+{{- include "saveHold.env" (dict "root" . "leaseSeconds" .Values.scheduledRestart.timeoutSeconds "waitSeconds" .Values.saveHold.waitSeconds) | nindent 16 }}
+                - name: HOLD_STOP_WAIT_SECONDS
+                  value: {{ .Values.saveHold.stopWaitSeconds | quote }}
               command: ["/bin/bash", "-c"]
               args:
                 - |
@@ -74,6 +77,7 @@ spec:
                   NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
 
                   emit() { echo "{\"event\":\"$1\",\"detail\":\"${2:-}\"}"; }
+{{ include "saveHold.lib" . | indent 18 }}
 
                   # tellraw with a json.dumps-encoded payload rather than `say`
                   # with an interpolated string. deploy-announce-hook.yaml
@@ -103,6 +107,16 @@ spec:
                     -o jsonpath="{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].ready}" 2>/dev/null || echo "")"
                   if [[ "$READY" != "true" ]]; then
                     emit skipped "server not ready, leaving it alone"
+                    exit 0
+                  fi
+
+                  # A stop while saving is paused never finishes, so wait for
+                  # it to be free before warning anyone, and keep the lock
+                  # through the countdown and the restart so the backup and
+                  # the census cannot pause saving under the stop.
+                  trap hold_lease_release EXIT
+                  if ! hold_send "$HOLD_WAIT_SECONDS"; then
+                    emit skipped_hold "saving is held by $HOLD_BY after ${HOLD_WAIT_SECONDS}s; skipping tonight's restart"
                     exit 0
                   fi
 
@@ -187,7 +201,16 @@ spec:
                   fi
                   before_uid="${before%% *}"
                   before_count="${before##* }"
-                  if ! timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command stop >/dev/null 2>&1; then
+                  # Only a map snapshot can pause saving while this job holds
+                  # the lock. Skipping exits 0: the night is late, not broken.
+                  rc=0
+                  hold_send "$HOLD_STOP_WAIT_SECONDS" stop || rc=$?
+                  if (( rc == 1 )); then
+                    emit skipped_hold "saving is held by $HOLD_BY after the countdown; skipping tonight's restart"
+                    [[ "$ONLINE" -gt 0 ]] && say "§eRestart called off: the world is being saved. Carry on."
+                    exit 0
+                  fi
+                  if (( rc != 0 )); then
                     emit failed "could not deliver stop to $SERVER_POD"
                     exit 1
                   fi
@@ -337,7 +360,13 @@ spec:
                     done
 
                     before="$(server_state)"
-                    if [[ -z "$before" ]] || ! timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command stop >/dev/null 2>&1; then
+                    rc=2
+                    if [[ -n "$before" ]]; then rc=0; hold_send "$HOLD_STOP_WAIT_SECONDS" stop || rc=$?; fi
+                    if (( rc == 1 )); then
+                      emit skipped_hold "signaling port {{ .Values.netherNet.signalingPort }} is not listening, but saving is held by $HOLD_BY; the listener watchdog retries"
+                      exit 0
+                    fi
+                    if (( rc != 0 )); then
                       emit failed "signaling port {{ .Values.netherNet.signalingPort }} is not listening and the server could not be restarted again"
                       exit 1
                     fi
