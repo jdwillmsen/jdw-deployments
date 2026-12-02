@@ -122,6 +122,11 @@ NS=test-ns SERVER_POD=server-0 SERVER_CONTAINER=server
 if [[ "\$1" == release ]]; then hold_lease_release; exit; fi
 then_release=""
 if [[ "\$1" == then-release ]]; then then_release=1; shift; fi
+pre() {
+  echo "pre: \$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["spec"].get("holderIdentity", ""))' "\$STATE_DIR/lease.json")" >> "\$STATE_DIR/calls"
+  return "\${PRE_RC:-0}"
+}
+[[ -n "\${PRE:-}" ]] && HOLD_BEFORE_SEND=pre
 rc=0
 hold_send "\$@" || rc=\$?
 [[ -n "\$then_release" ]] && hold_lease_release
@@ -198,6 +203,15 @@ echo "  ok: with no command it only waits, and keeps the Lease"
 reset; run FAKE_SEND_OK=no -- 0 save hold
 check "${out%% *}" rc=2 "an undelivered command"; check "$(holder)" job-a "an undelivered command"
 echo "  ok: a command that may not have been delivered keeps the Lease for the caller to resume under"
+
+reset; run PRE=1 -- 0 stop
+check "$out" "rc=0 by=" "a before-send hook"; check "$(calls)" $'pre: job-a\nsent: stop' "a before-send hook"
+reset; stage other-job 0 600; run PRE=1 -- 1 stop
+check "${out%% *}" rc=1 "a before-send hook behind a live Lease"; check "$(calls)" "" "a before-send hook behind a live Lease"
+reset; run PRE=1 PRE_RC=1 -- 0 stop
+check "${out%% *}" rc=3 "a failed before-send hook"; check "$(calls)" "pre: job-a" "a failed before-send hook"
+check "$(holder)" "" "a failed before-send hook"
+echo "  ok: the before-send hook runs only once the Lease is this job's, and its failure sends nothing and gives the Lease back"
 
 reset; run -- then-release 0 stop
 check "$(holder)" job-a "release after a delivered stop"

@@ -148,12 +148,20 @@ exec send-command "$@"
 #   0  sent; the Lease is this job's until hold_lease_release
 #   1  still held at the bound, nothing sent; HOLD_BY names the holder
 #   2  the command may not have been delivered; the Lease is still this job's
+#   3  HOLD_BEFORE_SEND failed; nothing sent and the Lease given back
+# HOLD_BEFORE_SEND names a function run once the Lease is this job's, just
+# before the send: a stopper reads its restart baseline there, so a restart
+# during the wait cannot pass for the one its stop causes.
 hold_send() {
   local wait="$1" deadline rc
   shift
   deadline=$(( SECONDS + wait ))
   while :; do
     if hold_lease_take; then
+      if [[ -n "${HOLD_BEFORE_SEND:-}" ]] && ! "$HOLD_BEFORE_SEND"; then
+        hold_lease_release
+        return 3
+      fi
       rc=0
       timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- sh -c "$hold_guard_sh" guard "$BRIDGE_PORT" "$@" >/dev/null 2>&1 || rc=$?
       # 75 and 76 held the stop back and 77 failed the resume before it, so
