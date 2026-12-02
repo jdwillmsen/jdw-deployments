@@ -194,22 +194,22 @@ spec:
                   # very first reading differ, so the run would report the pod
                   # recreated -- the data-loss alarm -- for a restart that went
                   # perfectly.
-                  before="$(server_state)"
-                  if [[ -z "$before" ]]; then
-                    emit failed "could not read $SERVER_POD state; not stopping a server whose restart cannot be verified"
-                    exit 1
-                  fi
-                  before_uid="${before%% *}"
-                  before_count="${before##* }"
+                  read_before() { before="$(server_state)"; [[ -n "$before" ]]; }
                   # Only a map snapshot can pause saving while this job holds
                   # the lock. Skipping exits 0: the night is late, not broken.
                   rc=0
-                  hold_send "$HOLD_STOP_WAIT_SECONDS" stop || rc=$?
+                  HOLD_BEFORE_SEND=read_before hold_send "$HOLD_STOP_WAIT_SECONDS" stop || rc=$?
                   if (( rc == 1 )); then
                     emit skipped_hold "saving is held by $HOLD_BY after the countdown; skipping tonight's restart"
                     [[ "$ONLINE" -gt 0 ]] && say "§eRestart called off: the world is being saved. Carry on."
                     exit 0
                   fi
+                  if (( rc == 3 )); then
+                    emit failed "could not read $SERVER_POD state; not stopping a server whose restart cannot be verified"
+                    exit 1
+                  fi
+                  before_uid="${before%% *}"
+                  before_count="${before##* }"
                   if (( rc != 0 )); then
                     emit failed "could not deliver stop to $SERVER_POD"
                     exit 1
@@ -360,9 +360,8 @@ spec:
                       sleep 10
                     done
 
-                    before="$(server_state)"
-                    rc=2
-                    if [[ -n "$before" ]]; then rc=0; hold_send "$HOLD_STOP_WAIT_SECONDS" stop || rc=$?; fi
+                    rc=0
+                    HOLD_BEFORE_SEND=read_before hold_send "$HOLD_STOP_WAIT_SECONDS" stop || rc=$?
                     if (( rc == 1 )); then
                       emit skipped_hold "signaling port {{ .Values.netherNet.signalingPort }} is not listening, but saving is held by $HOLD_BY; the listener watchdog retries"
                       exit 0

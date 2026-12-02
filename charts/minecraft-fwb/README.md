@@ -1212,7 +1212,12 @@ watchdog. Every one of those jobs goes through one lock
   exec as the hold or the stop, since the bridge has no kube credentials. Map
   snapshots never take the Lease: one that starts in the milliseconds between
   that read and the command is not held back. Before a stop the job sends
-  `save resume`, so the worst case is one torn map snapshot.
+  `save resume`, so a pause that lands before it costs one torn map snapshot.
+  A pause that lands between that resume and the stop leaves the stop waiting
+  on it until the bridge's own resume ends the snapshot; if that resume never
+  comes, the hold-wedge watchdog kills the server. The window is left open:
+  closing it would mean the bridge taking the Lease, and it has no kube
+  credentials.
 
 While either is held, the nightly restart waits `saveHold.waitSeconds` (10
 minutes) and then skips the night; the version check and the listener watchdog
