@@ -32,10 +32,10 @@ apps:
     valueFiles:
       - values.yaml
       - values-prd.yaml
-      # crew-23, the unit that plays on fwb-seed on FWB's afk-bot-2 account.
-      # Removing this line stops that unit and restarts crew-control once (its
-      # roster loses the unit); no lab unit or lab server is touched.
-      - values-fwb-seed-unit.yaml
+      # values-fwb-seed-unit.yaml (crew-23, the unit that plays on fwb-seed on
+      # FWB's afk-bot-2 account) is left out: crew-control caps the roster at
+      # 26 units and crew-27 took the last slot. Add the line back, with the
+      # cap raised, to bring the unit back.
       # TEMPORARY (2026-10-30): serves the lab over RakNet so the crew units, who
       # have no Microsoft accounts, can join and the warriors can train. A retail
       # Windows client cannot join the lab while this line is here. Removing it
