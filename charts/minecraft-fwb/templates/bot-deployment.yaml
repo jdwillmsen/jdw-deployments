@@ -65,12 +65,17 @@ spec:
             - name: SKIN_DIR
               value: /skins
             {{- if .Values.bot.crew.enabled }}
-            # Crew reads every other variable here under the same name and
-            # default as afkbot, token cache included, so the swap is the
-            # image and this. Status stays on loopback and the camera off,
-            # both crew's defaults: a bot's position is a base location.
+            # Crew reads every other variable here under the same name as
+            # afkbot, token cache included, so the swap is the image and
+            # this. Status and camera are set rather than left to crew's
+            # defaults: a bot's position is a base location, so a default
+            # that moved would publish it.
             - name: CREW_MODE
               value: idle
+            - name: STATUS_ADDR
+              value: "127.0.0.1:8080"
+            - name: CAMERA_ENABLED
+              value: "false"
             # Go lets the heap reach about twice the live data before it
             # collects, which on built terrain passes the limit and gets the
             # bot OOM-killed out of its chunks. This makes it collect first.

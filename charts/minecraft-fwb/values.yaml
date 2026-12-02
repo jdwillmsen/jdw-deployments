@@ -1006,16 +1006,21 @@ bot:
   # On, this bot runs crew in idle mode instead of afkbot (crew
   # docs/idle-mode.md), so one bot codebase is left. It reads the same token
   # cache on the same volume, so turning it off again is the rollback: the
-  # afkbot image above takes over with no new sign-in. Crew's image ships
-  # protocol bumps like afkbot's, so Renovate merges its patches here too.
+  # afkbot image above takes over with no new sign-in. Both directions are
+  # pinned by tests in the gameops repo (file names, and a token crew has
+  # rewritten still loading in afkbot); the one gap, a token with no expiry,
+  # is not an issue for this bot, whose cached token has one. Renovate opens
+  # crew bumps here but does not merge them: a person does, and checks the
+  # bot rejoins.
   crew:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
       tag: "1.93.4"
       pullPolicy: IfNotPresent
-    # Below resources.limits.memory, with room for what Go does not count
-    # (the binary, stacks, and memory not yet given back).
+    # Below bot.resources.limits.memory, with room for what Go does not count
+    # (the binary, stacks, and memory not yet given back). Move the two
+    # together: a limit lowered under this leaves no collection margin.
     goMemLimit: 420MiB
 
   # Not the gamertag other players see — Xbox Live supplies that. This is the
