@@ -11,7 +11,9 @@
 # FAKE_OWED is 0 (default), 1 or unreadable; FAKE_GUARD_RC forces the guard's
 # exit code once the gauge reads clear; FAKE_OWED_CALLS=N reports a resume
 # owed for the first N guard calls and none after, FAKE_OWED_AFTER=N none for
-# the first N and owed after. A clear guard call is
+# the first N and owed after, FAKE_OWED_ON="2 3" owed on exactly those calls.
+# An owed answer leaves $STATE_DIR/owed-seen, so a suite's own shim can move
+# the pod's state while the caller waits. A clear guard call is
 # rewritten to the plain `send-command` exec it ends in, so the suite's own
 # shim answers it as before.
 lease_file="$STATE_DIR/lease.json"
@@ -73,8 +75,12 @@ if [[ "$1" == exec && "$*" == *mc_console_bridge_snapshot_resume_owed* ]]; then
     owed=1
     (( n <= FAKE_OWED_AFTER )) && owed=0
   fi
+  if [[ -n "${FAKE_OWED_ON:-}" ]]; then
+    owed=0
+    [[ " $FAKE_OWED_ON " == *" $n "* ]] && owed=1
+  fi
   case "$owed" in
-    1) exit 75 ;;
+    1) touch "$STATE_DIR/owed-seen"; exit 75 ;;
     unreadable) exit 76 ;;
   esac
   [[ -n "${FAKE_GUARD_RC:-}" ]] && exit "$FAKE_GUARD_RC"

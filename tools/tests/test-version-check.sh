@@ -144,6 +144,21 @@ case "$1" in
     # restart the script correctly performed does not sit out its 120s
     # deadline here.
     if [[ "$*" == *"containerStatuses"* ]]; then
+      # A pod that restarted while the stop waited for the Lease, and shows
+      # the stop's own restart only on the read after the stop: a baseline
+      # taken ahead of that wait takes the earlier restart for the stop's.
+      if [[ -f "$state/owed-seen" && -n "${FAKE_STATE_WAITED:-}" ]]; then
+        if ! grep -q EXEC_SERVER "$trace"; then
+          printf '%s' "$FAKE_STATE_WAITED"
+        elif [[ -f "$state/lagged" ]]; then
+          echo "RESTART_SEEN" >> "$trace"
+          printf 'server-uid 2'
+        else
+          touch "$state/lagged"
+          printf '%s' "$FAKE_STATE_WAITED"
+        fi
+        exit 0
+      fi
       reads=$(( $(cat "$state/serverreads" 2>/dev/null || echo 0) + 1 ))
       echo "$reads" > "$state/serverreads"
       if (( reads <= 1 )); then printf 'server-uid 0'; else printf 'server-uid 1'; fi
@@ -401,5 +416,16 @@ out="$(capture FAKE_GOOD_ATTEMPT=1 FAKE_CANDIDATE_VERSION=1.26.51.1 FAKE_LEASE_H
 [[ "$out" != *'"event":"failed"'* ]] \
   || fail "held save: a skipped hour failed the run, got: $out"
 echo "  ok: a held save skips the restart without touching production"
+
+# The restart baseline is read once the stop holds the Lease. A restart that
+# lands while the stop waits for the bridge's resume is the old process going
+# down, and a baseline read before the wait would take it for the restart the
+# stop causes and stop watching.
+out="$(capture FAKE_GOOD_ATTEMPT=1 FAKE_CANDIDATE_VERSION=1.26.51.1 FAKE_OWED_ON=2 FAKE_STATE_WAITED='server-uid 1')"
+[[ "$out" == *'"event":"restarted"'* ]] \
+  || fail "restart during the stop's wait: expected the run to confirm the restart, got: $out"
+[[ "$(trace)" == *"RESTART_SEEN"* ]] \
+  || fail "restart during the stop's wait: the run counted the earlier restart as its own, trace: $(trace)"
+echo "  ok: a restart while the stop waits for the Lease is not counted as the stop's"
 
 echo "PASS"
