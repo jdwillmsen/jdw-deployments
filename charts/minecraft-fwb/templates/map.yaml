@@ -392,11 +392,17 @@ spec:
             description: >-
               The console bridge paused saving for a map snapshot and the
               server has not confirmed the resume for ten minutes. The bridge
-              keeps retrying and refuses new snapshots meanwhile. Check the
-              server log for "Changes to the world are resumed"; if it is
-              missing, run `save resume` from the console. The nightly backup
-              also resumes saving when it finishes. If the server is also not
-              ready it is stuck mid-stop and ignores the console.
+              keeps retrying and refuses new snapshots meanwhile. "A previous
+              save has not been completed" is not a resume: the server says
+              it while a hold is still in force too (2026-11-22). While it is
+              owed the backup copies cold, the census skips its snapshot and
+              the nightly restart is skipped, so none of them pause or stop
+              the server under it. Check the server log for "Changes to the
+              world are resumed"; if it is missing, run `save resume` from
+              the console (`tools/mc run save resume`). The bridge clears the
+              alert once the server logs that line, or a server start, after
+              the pause began. If the server is also not ready it may be
+              stuck mid-stop, which ignores the console.
 {{- if .Values.holdWedgeWatchdog.enabled }} The
               hold-wedge watchdog kills its process after
               {{ .Values.holdWedgeWatchdog.wedgeSeconds }}s not ready, but only
