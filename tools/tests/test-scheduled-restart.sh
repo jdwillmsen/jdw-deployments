@@ -135,6 +135,12 @@ if [[ "$1" == "get" ]]; then
   [[ "${FAKE_EXISTS:-yes}" == "no" ]] && exit 1
   [[ "$*" == *".ready"* ]] && { printf '%s' "${FAKE_READY:-true}"; exit 0; }
   if [[ "$*" == *"restartCount"* ]]; then
+    # A pod that restarted while the stop waited, and has not moved since: a
+    # baseline read before that wait mistakes it for the stop's own restart.
+    if [[ -f "$STATE_DIR/owed-seen" && -n "${FAKE_STATE_WAITED:-}" ]]; then
+      printf '%s' "$FAKE_STATE_WAITED"
+      exit 0
+    fi
     # Unset falls back to a default; set-but-empty stays empty, which is how a
     # case stages a read that failed rather than one that answered.
     if [[ -f "$STATE_DIR/stopped" ]]; then
@@ -332,6 +338,25 @@ out="$(run FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 4")"
 [[ "$out" == *'"event":"restarted"'* ]] || fail "the ordinary night did not restart: $out"
 [[ -f "$work/state/lease.json" && -z "$(lease_holder)" ]] || fail "the restart did not release the save-hold Lease: $(cat "$work/state/lease.json" 2>/dev/null)"
 echo "  ok: the restart takes the Lease and gives it back"
+
+# The restart baseline is read once the stop holds the Lease, so a restart that
+# lands while the stop waits for it cannot pass for the one the stop causes. The
+# pod restarts while the stop waits (its guard call is the second, after the one
+# that took the Lease for the countdown) and then stays put, so a stop that was
+# never seen to restart the server has to say so; a baseline read ahead of the
+# wait would count the earlier restart and report success.
+reset
+out="$(run FAKE_OWED_ON=2 FAKE_STATE="uid-1 3" FAKE_STATE_WAITED="uid-1 4")"
+[[ "$out" == *"never restarted"* ]] || fail "a restart during the stop's wait passed for the stop's own: $out"
+[[ "$out" != *'"event":"restarted"'* ]] || fail "a restart during the stop's wait was reported as the stop's: $out"
+echo "  ok: a restart while the stop waits for the Lease is not counted as the stop's"
+
+# The same for the second stop, which a missing signaling listener sends after
+# the first restart has already been seen.
+reset
+out="$(run FAKE_OWED_ON=3 FAKE_LISTEN=second FAKE_STATE="uid-1 3" FAKE_STATE_WAITED="uid-1 5")"
+[[ "$out" == *"second stop was delivered but"*"never restarted"* ]] || fail "a restart during the second stop's wait passed for the stop's own: $out"
+echo "  ok: a restart while the second stop waits for the Lease is not counted as the stop's"
 
 # The stop landed and the container never came back. Takes the full two-minute
 # poll, which is why this case is last.
