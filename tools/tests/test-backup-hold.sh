@@ -111,12 +111,21 @@ esac
 exit 0
 SHIM
 chmod +x "$work/bin/kubectl"
+# The save-hold Lease and the bridge's gauge are answered first, by the fake
+# every job that takes the lock shares.
+cat "$here/tools/tests/save-hold-shim.sh" "$work/bin/kubectl" > "$work/kubectl.full"
+mv "$work/kubectl.full" "$work/bin/kubectl"
+chmod +x "$work/bin/kubectl"
 
 rc=0
+# The rendered env carries the bridge's port, so every run goes through the
+# guard; only the waits are shortened.
 run() {
-  : > "$work/sent"; rm -f "$work/sent.ids"; rm -rf "$work/backup"; mkdir -p "$work/backup"
+  : > "$work/sent"; rm -f "$work/sent.ids"; rm -rf "$work/backup" "$work/state"; mkdir -p "$work/backup" "$work/state"
+  [[ -n "${STAGE_LEASE:-}" ]] && STATE_DIR="$work/state" "$work/bin/kubectl" __stage_lease "$STAGE_LEASE" 0 3600
   rc=0
   out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" FAKE_MANIFEST="$manifest" MIN_BYTES=1 \
+    STATE_DIR="$work/state" HOSTNAME=backup-job HOLD_WAIT_SECONDS=2 HOLD_POLL_SECONDS=1 \
     timeout 120 bash "$work/backup.sh" 2>&1)" || rc=$?
 }
 
@@ -177,6 +186,30 @@ grep -q '^chunks=' "$meta" && fail "an unquiesced archive was given the map's co
 grep -q '^lost=7$' "$meta" || fail "the ledger was not recorded for a cold archive: $(cat "$meta")"
 grep -q 'reason="chunks-unknown"} 1' "$work/archive-metrics.txt" || fail "retention did not hold on an uncounted archive"
 echo "  ok: a cold copy is not given a count and retention holds"
+
+# A resume the bridge still owes is retried every five seconds until the
+# server confirms one, so a hold taken now would be undone partway through the
+# copy while the archive still said quiesced. The backup must not pause saving
+# then, and must not resume a pause that is not its own.
+[[ "$BRIDGE_PORT" == 8766 ]] || fail "the backup is not given the bridge's port: '$BRIDGE_PORT'"
+for held in "FAKE_OWED=1" "STAGE_LEASE=minecraft-fwb-census-abc"; do
+  export "${held?}"
+  run
+  unset "${held%%=*}"
+  [ "$rc" -eq 0 ] || fail "$held: the backup exited $rc: $out"
+  grep -q '^save hold$' "$work/sent" && fail "$held: saving was paused under another holder"
+  grep -q '^save resume$' "$work/sent" && fail "$held: a pause the backup did not take was resumed"
+  grep -q 'falling back to a cold copy' <<<"$out" || fail "$held: the backup did not copy cold: $out"
+  meta="$(find "$work/backup" -name 'fwb-*.tar.gz.meta' | head -1)"
+  grep -q '^quiesced=0$' "$meta" || fail "$held: a copy taken without a hold was recorded as quiesced: $(cat "$meta")"
+done
+echo "  ok: with saving held by the bridge or another job, the backup neither pauses nor resumes and records a cold copy"
+
+# A map snapshot that ends inside the wait only delays the hold.
+FAKE_OWED_CALLS=1 run
+grep -q 'copied 3 files under hold' <<<"$out" || fail "a snapshot ending inside the wait cost the hold: $out"
+[ "$(tail -1 "$work/sent")" = "save resume" ] || fail "the server was left held: $(tr '\n' ';' < "$work/sent")"
+echo "  ok: a map snapshot ending inside the wait only delays the hold"
 
 # A census that cannot be read is logged with its error, not swallowed, and the
 # backup still completes.
