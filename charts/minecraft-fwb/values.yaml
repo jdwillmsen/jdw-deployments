@@ -1049,7 +1049,7 @@ bot:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
-      tag: "1.93.7"
+      tag: "1.93.9"
       pullPolicy: IfNotPresent
     # Below bot.resources.limits.memory, with room for what Go does not count
     # (the binary, stacks, and memory not yet given back). Move the two
