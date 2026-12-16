@@ -454,7 +454,20 @@ minecraft-bedrock:
       # 0.9.1 names a refused or failed tellraw by its rule only, in its log
       # and its error body, so a passkey code the agent whispers never lands
       # in the bridge's log. 0.8.0 and 0.9.0 were dependency updates.
-      image: "ghcr.io/jdwillmsen/mc-console-bridge:0.9.1"
+      #
+      # 0.12.4 counts only the server's "resumed" answer as a resumed save.
+      # "A previous save has not been completed" is retried and the resume
+      # stays owed, so the save-resume-owed alert and the hold-wedge watchdog
+      # see it and new snapshots get 503; before, it read as "nothing held"
+      # and saving could stay off silently until the volume filled. 0.12.6
+      # pays such a debt once the server's own log shows saving back on after
+      # the hold took effect: a "Server started." line from a server-only
+      # restart, or "Changes to the world are resumed." from a console
+      # resume. Before, the debt stayed until the bridge container restarted.
+      # 0.10.3 strips line breaks from logged console errors and adds an image
+      # HEALTHCHECK that Kubernetes ignores; the rest of 0.10.0 to 0.12.3, and
+      # 0.12.5, are shared-module and dependency (security) updates.
+      image: "ghcr.io/jdwillmsen/mc-console-bridge:0.12.6"
       env:
         # CONSOLE_ADDR, not CONSOLE_ADDRESS: the bridge reads the former, and
         # the misspelling was inert -- it only ever worked because the value
