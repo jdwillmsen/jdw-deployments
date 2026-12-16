@@ -1192,6 +1192,37 @@ is what pages if it does not recover. `crew-lab` has the same watchdog;
 The `crew-lab`, `proving-grounds` and `fwb-seed` charts share the probe
 behaviour above and point here from their `values.yaml`.
 
+## Off-site copy
+
+Off by default (`backup.offsite.enabled: false`, which renders nothing). When
+on, a CronJob (`<release>-backup-offsite`, 05:10 UTC) copies the newest
+`backup.offsite.keep` archives (2) and their `.meta` files from the backup
+claim, mounted read-only, to the owner's personal Google Drive. The files are
+encrypted client-side by rclone crypt, so Drive holds only ciphertext under
+`jdwlabs-offsite/world/`; the database dumps share that folder.
+
+- **Config**: Secret `rclone-offsite-drive` (key `drive.conf`), rendered by an
+  ExternalSecret from Vault `kv/rclone-offsite`, property `drive_conf`. It
+  defines `offsite-drive` (type drive, scope `drive.file`) and
+  `offsite-drive-crypt` (crypt over `offsite-drive:jdwlabs-offsite`).
+- **Size budget**: `backup.offsite.driveBudgetBytes` caps the whole folder and
+  `driveMinFreeBytes` is the free space the account must keep after the upload.
+  Both are plain bytes. A run that would break either, or cannot read them,
+  uploads nothing and fails.
+- **Same OAuth client**: under the `drive.file` scope the budget only counts
+  files the same OAuth client created, so the database dump job and this job
+  must share one `client_id`; both come from `kv/rclone-offsite` `drive_conf`.
+- **Success** is the copy listed at exactly the source size and at least
+  `backup.minBytes`. Only then are files in `world/` outside the newest set
+  deleted, permanently and by exact name; nothing outside `world/` is touched.
+- **Metrics**: `backup_job=<release>-backup-offsite`, `artifact="world"`, from
+  an exporter on port 9104, plus `offsite_remote_used_bytes` and
+  `offsite_remote_free_bytes`. A failed run keeps the last good freshness value.
+- **Enabling**: create the Vault document, set the flag, and wait for the
+  ExternalSecret to read `SecretSynced` before the 05:10 run.
+
+Tested by `tools/tests/test-backup-offsite.sh` (needs docker).
+
 ## Tests
 
 ```bash
@@ -1204,6 +1235,7 @@ tools/tests/test-world-guard.sh              # the checker's unit tests; the gua
 tools/tests/test-world-guard-alerts.sh       # promtool for the Held page; the would_hold line against its Loki rule
 tools/tests/test-world-restore.sh            # what the restore tool's pods may touch
 tools/tests/test-hold-wedge-watchdog.sh      # each gate that holds back killing a server stuck mid-stop
+tools/tests/test-backup-offsite.sh           # the off-site copy's guards, run in the pinned rclone image
 ```
 
 Every `tools/tests/test-*.sh` is discovered and run by CI. The alert suites skip

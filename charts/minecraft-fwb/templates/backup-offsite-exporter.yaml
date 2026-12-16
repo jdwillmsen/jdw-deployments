@@ -1,0 +1,211 @@
+{{- if and .Values.backup.enabled .Values.backup.offsite.enabled }}
+# Serves the job-output freshness contract for the off-site copy. A CronJob pod
+# is gone before Prometheus can scrape it, so the job writes its verified
+# numbers into a ConfigMap and this pod only serves them, the same shape as
+# backup-exporter.yaml. The ConfigMap is created by the job and deliberately not
+# shipped here: ArgoCD self-heals this app, and a committed copy would have its
+# contents reverted on every sync.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "backupOffsite.exporter.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ include "backupOffsite.exporter.name" . }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: {{ include "backupOffsite.exporter.name" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "backupOffsite.exporter.name" . }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 2000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: {{ .Values.backup.exporter.image }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: 16Mi
+              cpu: 10m
+            limits:
+              memory: 64Mi
+              cpu: 100m
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.backup.offsite.exporter.port }}
+          env:
+            - name: BACKUP_JOB
+              value: {{ include "backupOffsite.name" . }}
+            # Must match the CronJob: these are what the placeholder payload
+            # carries before the first run has reported.
+            - name: MAX_AGE_SECONDS
+              value: {{ .Values.backup.offsite.maxAgeSeconds | quote }}
+            - name: MIN_BYTES
+              value: {{ .Values.backup.minBytes | quote }}
+            - name: REFRESH_SECONDS
+              {{- $refresh := .Values.backup.offsite.exporter.refreshSeconds }}
+              {{- if not (and (regexMatch "^[0-9]+$" (toString $refresh)) (gt (int $refresh) 0)) }}
+              {{- fail "backup.offsite.exporter.refreshSeconds must be a positive whole number: 0 would rewrite the payload in a busy loop" }}
+              {{- end }}
+              value: {{ $refresh | quote }}
+            - name: PORT
+              value: {{ .Values.backup.offsite.exporter.port | quote }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              OUT=/run/metrics
+              SRC=/run/state/offsite.prom
+              J="backup_job=\"${BACKUP_JOB}\",artifact=\"world\""
+              STARTED="$(date +%s)"
+
+              # A non-numeric value renders as a bare metric name, which makes
+              # Prometheus reject the whole scrape. Crashlooping says so far
+              # louder than a scrape that silently drops.
+              for v in "$MAX_AGE_SECONDS" "$MIN_BYTES" "$STARTED"; do
+                case "$v" in
+                  ''|*[!0-9]*) echo "FATAL: '$v' is not a number" >&2; exit 1 ;;
+                esac
+              done
+
+              # HELP and TYPE live here, not in the job's file, so the payload
+              # carries each exactly once.
+              header() {
+                echo "# HELP backup_last_success_timestamp_seconds Unix time an artifact was last verified written and non-empty."
+                echo "# TYPE backup_last_success_timestamp_seconds gauge"
+                echo "# HELP backup_last_artifact_bytes Size in bytes of that artifact."
+                echo "# TYPE backup_last_artifact_bytes gauge"
+                echo "# HELP backup_max_age_seconds Freshness budget this producer publishes for itself."
+                echo "# TYPE backup_max_age_seconds gauge"
+                echo "# HELP backup_min_artifact_bytes Size below which this producer's artifact is suspect."
+                echo "# TYPE backup_min_artifact_bytes gauge"
+                echo "# HELP offsite_remote_used_bytes Bytes the off-site folder holds, as the size guard read it."
+                echo "# TYPE offsite_remote_used_bytes gauge"
+                echo "# HELP offsite_remote_free_bytes Free space the Drive account reported to the size guard."
+                echo "# TYPE offsite_remote_free_bytes gauge"
+              }
+              # Zeros rather than silence before the first run, so a copy that
+              # has never produced anything says so instead of looking
+              # healthy; backup_state_reported 0 marks them as placeholders.
+              zeros() {
+                echo "backup_last_success_timestamp_seconds{${J}} 0"
+                echo "backup_last_artifact_bytes{${J}} 0"
+                echo "backup_max_age_seconds{${J}} ${MAX_AGE_SECONDS}"
+                echo "backup_min_artifact_bytes{${J}} ${MIN_BYTES}"
+              }
+              state() {
+                echo "# HELP backup_state_reported 1 if the producer has written the state being served, 0 if these are placeholder values."
+                echo "# TYPE backup_state_reported gauge"
+                echo "backup_state_reported{backup_job=\"${BACKUP_JOB}\"} $1"
+                echo "# HELP backup_exporter_start_time_seconds Unix time this exporter process began serving."
+                echo "# TYPE backup_exporter_start_time_seconds gauge"
+                echo "backup_exporter_start_time_seconds{backup_job=\"${BACKUP_JOB}\"} ${STARTED}"
+              }
+
+              # httpd runs as a child, not as PID 1: signals without a handler
+              # are dropped for a namespace's init, so a PID 1 httpd could not
+              # be stopped by the refresh loop and would keep serving a frozen
+              # payload from a Ready pod. With the shell as PID 1, either half
+              # dying ends the container. The .txt suffix is what makes httpd
+              # send text/plain.
+              httpd -f -p "$PORT" -h "$OUT" &
+              HTTPD=$!
+              trap 'kill "$HTTPD" 2>/dev/null; exit 0' TERM INT
+
+              # Copied out of the ConfigMap mount, whose symlinks kubelet swaps
+              # on update, rather than served from it. A failed read is
+              # tolerated; the loop ends only with httpd.
+              while kill -0 "$HTTPD" 2>/dev/null; do
+                # A payload with only the Drive gauges, from a run the size
+                # guard refused before any copy verified, is not a report.
+                if grep -q '^backup_' "$SRC" 2>/dev/null; then
+                  { header && cat "$SRC" && state 1; } > "$OUT/.metrics.tmp" 2>/dev/null || :
+                else
+                  { header && zeros && { grep '^offsite_' "$SRC" 2>/dev/null || :; } && state 0; } > "$OUT/.metrics.tmp" 2>/dev/null || :
+                fi
+                # The state gauge is written last, so its presence proves the
+                # payload was written in full; a half-written one would fail
+                # the whole scrape.
+                if grep -q '^backup_state_reported{' "$OUT/.metrics.tmp" 2>/dev/null; then
+                  mv "$OUT/.metrics.tmp" "$OUT/metrics.txt"
+                fi
+                # In the background so the TERM trap runs at once rather than
+                # after the sleep, which would outlast the grace period.
+                sleep "$REFRESH_SECONDS" &
+                wait $!
+              done
+              echo "FATAL: httpd exited" >&2
+              exit 1
+          readinessProbe:
+            httpGet:
+              path: /metrics.txt
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: state
+              mountPath: /run/state
+              readOnly: true
+            - name: metrics
+              mountPath: /run/metrics
+      volumes:
+        # Optional so the exporter starts, and serves placeholders, before the
+        # job has ever created the ConfigMap.
+        - name: state
+          configMap:
+            name: {{ include "backupOffsite.metricsConfigMap" . }}
+            optional: true
+        - name: metrics
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "backupOffsite.exporter.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ include "backupOffsite.exporter.name" . }}
+spec:
+  selector:
+    app: {{ include "backupOffsite.exporter.name" . }}
+  ports:
+    - name: metrics
+      port: {{ .Values.backup.offsite.exporter.port }}
+      targetPort: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "backupOffsite.exporter.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ include "backupOffsite.exporter.name" . }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ include "backupOffsite.exporter.name" . }}
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  endpoints:
+    - port: metrics
+      path: /metrics.txt
+      interval: {{ .Values.backup.offsite.exporter.interval }}
+{{- end }}
