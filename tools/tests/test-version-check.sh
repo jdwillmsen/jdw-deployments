@@ -219,6 +219,9 @@ esac
 exit 0
 SHIM
 chmod +x "$work/bin/kubectl"
+cat "$here/tools/tests/save-hold-shim.sh" "$work/bin/kubectl" > "$work/kubectl.full"
+mv "$work/kubectl.full" "$work/bin/kubectl"
+chmod +x "$work/bin/kubectl"
 
 # timeout, because the regression this guards against is a wait: a run that
 # cannot tell a dead candidate from a slow one sits out its whole poll deadline
@@ -234,10 +237,16 @@ run() {
   if [[ "$*" == *"FAKE_STALE=yes"* ]]; then
     touch "$state/exists"
   fi
+  # A backup or census holding saving through the shared Lease.
+  if [[ "$*" == *"FAKE_LEASE_HELD=yes"* ]]; then
+    STATE_DIR="$state" "$work/bin/kubectl" __stage_lease minecraft-fwb-backup-abc 0 3600
+  fi
   timeout 25 env PATH="$work/bin:$PATH" FAKE_STATE="$state" \
       CANDIDATE_POD=fwb-candidate SERVER_POD=server-0 SERVER_CONTAINER=server \
       NOTICE_ENABLED=false METRICS_HOST=metrics CANDIDATE_IMAGE=image:tag \
       BOT_REPOSITORY=owner/repo BOT_WORKFLOW_FILE=w.yml BOT_DISPATCH_TOKEN=t \
+      STATE_DIR="$state" HOSTNAME=version-check-job HOLD_LEASE=minecraft-fwb-save-hold HOLD_LEASE_SECONDS=1800 \
+      HOLD_WAIT_SECONDS=1 HOLD_POLL_SECONDS=1 BRIDGE_PORT= \
       "$@" bash "$work/version-check.sh" 2>&1
 }
 
@@ -381,5 +390,16 @@ out="$(capture FAKE_GOOD_ATTEMPT=1 FAKE_PRODUCTION_VERSION=1.26.51.1 FAKE_CANDID
 [[ "$out" == *'"event":"restarting"'* ]] \
   || fail "build-level bump: expected a restart, got: $out"
 echo "  ok: a build-level bump is now caught rather than truncated away"
+
+# A stop while saving is held never finishes. The hourly schedule is the
+# retry, so a held save skips the run without failing it.
+out="$(capture FAKE_GOOD_ATTEMPT=1 FAKE_CANDIDATE_VERSION=1.26.51.1 FAKE_LEASE_HELD=yes)"
+[[ "$out" == *'"event":"skipped_hold"'* ]] \
+  || fail "held save: expected the restart to be skipped, got: $out"
+[[ "$(trace)" != *"EXEC_SERVER"* ]] \
+  || fail "held save: something was sent to production's console, got: $(trace)"
+[[ "$out" != *'"event":"failed"'* ]] \
+  || fail "held save: a skipped hour failed the run, got: $out"
+echo "  ok: a held save skips the restart without touching production"
 
 echo "PASS"

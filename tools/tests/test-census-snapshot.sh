@@ -395,6 +395,11 @@ fi
 exit 0
 SHIM
 chmod +x "$work/bin/kubectl"
+# The save-hold Lease and the bridge's gauge are answered first, by the fake
+# every job that takes the lock shares.
+cat "$here/tools/tests/save-hold-shim.sh" "$work/bin/kubectl" > "$work/kubectl.full"
+mv "$work/kubectl.full" "$work/bin/kubectl"
+chmod +x "$work/bin/kubectl"
 
 # Bounded, because the failure shape this guards against is a hang: the manifest
 # poll is thirty iterations of sleep plus a bounded exec, so a shim that stops
@@ -403,11 +408,13 @@ chmod +x "$work/bin/kubectl"
 run() {
   snap="$work/snap"
   audit="$work/audit"
-  rm -rf "$snap" "$audit"
-  mkdir -p "$snap"
+  rm -rf "$snap" "$audit" "$work/state"
+  mkdir -p "$snap" "$work/state"
   timeout 120 env PATH="$work/bin:$PATH" \
       SERVER_POD=server-0 SERVER_CONTAINER="$server_container" \
-      SNAPSHOT_DIR="$snap" AUDIT="$audit" \
+      SNAPSHOT_DIR="$snap" AUDIT="$audit" STATE_DIR="$work/state" HOSTNAME=census-job \
+      HOLD_LEASE=minecraft-fwb-save-hold HOLD_LEASE_SECONDS=900 HOLD_WAIT_SECONDS=2 HOLD_POLL_SECONDS=1 \
+      BRIDGE_PORT="${BRIDGE_PORT:-}" \
       bash "$work/snapshot.sh" 2>&1
 }
 
@@ -510,5 +517,21 @@ left="$(find "$work/snap" -type f | wc -l)"
 [[ "$left" -eq 0 ]] || fail "a short read left $left files behind for the census to read"
 grep -q "resumed" "$work/audit" || fail "the server was not resumed after a short read"
 echo "  ok: a file shorter than its committed length is refused, not published"
+
+# --- saving already held by someone else ------------------------------------
+# A resume the bridge still owes is retried every five seconds until the
+# server confirms one, which would turn saving back on partway through this
+# copy -- a torn world, the one state nothing downstream can detect. So no
+# hold, no resume of a pause that is not this job's, and no snapshot.
+out="$(BRIDGE_PORT=8766 FAKE_OWED=1 FAKE_MANIFEST="$MANIFEST_WHOLE" run)" || fail "a resume owed exited non-zero: $out"
+[[ -f "$work/snap/snapshot-taken-at" ]] && fail "a snapshot was marked while the bridge owed a resume"
+grep -q "resumed" "$work/audit" 2>/dev/null && fail "a pause the census did not take was resumed"
+grep -q "owes a save resume" <<<"$out" || fail "the owed resume was not named: $out"
+echo "  ok: with a resume owed by the bridge the census takes no hold, resumes nothing, and marks nothing"
+
+out="$(BRIDGE_PORT=8766 FAKE_OWED_CALLS=1 FAKE_MANIFEST="$MANIFEST_WHOLE" run)" || fail "a snapshot ending inside the wait exited non-zero: $out"
+[[ -f "$work/snap/snapshot-taken-at" ]] || fail "a map snapshot ending inside the wait cost the census its snapshot: $out"
+grep -q "resumed" "$work/audit" || fail "the server was not resumed"
+echo "  ok: a map snapshot ending inside the wait only delays the census"
 
 echo "all census snapshotter cases passed"

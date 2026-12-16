@@ -29,6 +29,7 @@ rules:
     resources: ["pods/log"]
     resourceNames: ["{{ include "backup.serverPod" . }}"]
     verbs: ["get"]
+{{- include "saveHold.rbac" . | nindent 2 }}
 {{- if .Values.census.metrics.enabled }}
   # The metrics sidecar publishes the census counts into a ConfigMap the
   # exporter serves. create cannot be scoped by resourceName, which is the

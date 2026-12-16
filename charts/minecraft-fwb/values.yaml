@@ -773,7 +773,12 @@ versionCheck:
   # still have been marked Failed. 1500s stays well inside the hourly schedule,
   # so a run that eats its whole budget still cannot collide with the next one
   # under concurrencyPolicy: Forbid.
-  timeoutSeconds: 1500
+  #
+  # 1500 -> 1800 with the save-hold checks: one before the notice that does
+  # not wait (a skipped run is retried within the hour) and one before the
+  # stop that waits saveHold.stopWaitSeconds, about 240s of ceiling together.
+  # 1800 still ends the 05:00 run before the census starts at 05:40.
+  timeoutSeconds: 1800
 
   # How long a finished Job object outlives its run.
   #
@@ -1907,8 +1912,8 @@ census:
   # 05:40 UTC, which is clear of both neighbours that drive this same server's
   # save protocol -- and 05:00 was clear of neither. The backup starts at 04:00
   # with an activeDeadlineSeconds of 3600, so a slow night has it still holding
-  # at 05:00; the version check runs hourly with a timeoutSeconds of 1500, so
-  # its own 05:00 run can be restarting the server until 05:25. A census that
+  # at 05:00; the version check runs hourly with a timeoutSeconds of 1800, so
+  # its own 05:00 run can be restarting the server until 05:30. A census that
   # starts at 05:00 meets the first head-on and the second by the clock.
   #
   # What the separation protects is the save protocol, not the volume: two jobs
@@ -2039,10 +2044,10 @@ scheduledRestart:
   #   backup        04:00, activeDeadlineSeconds 3600 -- can hold the save
   #                 until 05:00
   #   census        05:40
-  #   version-check hourly, timeoutSeconds 1500 -- its 16:00 run can be
-  #                 restarting the server until 16:25
+  #   version-check hourly, timeoutSeconds 1800 -- its 16:00 run can be
+  #                 restarting the server until 16:30
   #
-  # 16:40 clears the version check by fifteen minutes, and had no players
+  # 16:40 clears the version check by ten minutes, and had no players
   # beyond the always-on bots in any of the fourteen days of session history
   # it was picked from. Every
   # time in this chart is UTC, because no CronJob here sets timeZone -- which
@@ -2080,12 +2085,17 @@ scheduledRestart:
   #   port check (x2) 60 + 15 + 4                         = 158
   #   port heal       90 + 15 + 10 wait, 10 get, 30 stop,
   #                   133 restart poll                    = 288
+  #   save-hold waits saveHold.waitSeconds before the countdown and
+  #                   stopWaitSeconds before each of the two stops, each
+  #                   plus one poll, 30 of Lease calls and a 30 exec
+  #                   600 + 70, 120 + 70, 120 + 70                = 1050
   #
-  # About 930s of worst case, 485 of it without the port check and heal that
-  # guard the NetherNet bind race. 1200 leaves margin without letting a wedged run
-  # sit long enough to matter -- and with concurrencyPolicy Forbid, a run that
-  # never ends would otherwise suspend every future restart silently.
-  timeoutSeconds: 1200
+  # About 1980s of worst case, 930 of it without the save-hold waits. 2400
+  # leaves margin without letting a wedged run sit long enough to matter --
+  # and with concurrencyPolicy Forbid, a run that never ends would otherwise
+  # suspend every future restart silently. It is also how long the save-hold
+  # Lease outlives a run killed before it could release it.
+  timeoutSeconds: 2400
 
   # A failed Job with no TTL is kept until failedJobsHistoryLimit evicts it,
   # and KubeJobFailed reads the object rather than the run -- so one bad night
@@ -2451,13 +2461,18 @@ map:
   # `stop` that lands while saving is held never finishes, and the server sits
   # half-stopped until its process is killed. That is what took FWB down on
   # 2026-11-18, when the restart's stop arrived 250ms into a snapshot's hold.
-  # Its window runs to 17:15: a run admitted as late as its 600s
+  # Its window runs to 17:35: a run admitted as late as its 600s
   # startingDeadlineSeconds starts at 16:50, and a heal in it can send a second
-  # stop until the job's 1200s deadline, 17:10.
+  # stop until the job's 2400s deadline, 17:30.
+  #
+  # The save-hold lock (templates/_save-hold.tpl) now has each of these jobs
+  # read the bridge's resume gauge in the same exec as its hold or stop, so a
+  # snapshot can only slip in within milliseconds. The windows stay for that
+  # remainder.
   #
   # tools/tests/test-map.sh fails if any of the three schedules moves outside
   # a window.
-  quietUTC: "03:50-05:10,05:30-06:10,16:30-17:15"
+  quietUTC: "03:50-05:10,05:30-06:10,16:30-17:35"
 
   # Chunks rendered at once. One, because the pod's CPU limit is the binding
   # constraint, not this; more only adds memory.
@@ -2834,10 +2849,12 @@ map:
 
     # Hourly at twenty past, UTC, through the hours the map is itself. Left
     # out: 03:00 to 06:59, which holds the backup (04:00), the census (05:40)
-    # and both of the map's quiet windows, and 16:00 to 16:59, which holds the
-    # daily restart (16:40) and the warning before it. A check that ran into
-    # either would report a map that is behaving as intended as broken.
-    schedule: "20 0-2,7-15,17-23 * * *"
+    # and both of the map's quiet windows, and 16:00 to 17:59, which holds the
+    # daily restart (16:40), the warning before it and the map's quiet window
+    # to 17:35 while a late restart may still stop the server. A check that
+    # ran into either would report a map that is behaving as intended as
+    # broken.
+    schedule: "20 0-2,7-15,18-23 * * *"
     # A run is about two and a half minutes. Past this it is wedged.
     timeoutSeconds: 900
     ttlSecondsAfterFinished: 86400
@@ -3081,6 +3098,31 @@ listenerWatchdog:
   # one in progress.
   minAgeSeconds: 360
   image: alpine/k8s:1.37.2
+
+# The lock shared by every job that pauses saving or stops the server. See
+# templates/_save-hold.tpl.
+saveHold:
+  # How long the nightly restart waits, before its countdown, for saving to
+  # be free. Past it the night is skipped and logs skipped_hold, which raises
+  # a warning, not a page.
+  waitSeconds: 600
+  # The wait right before a stop, in the nightly restart and the version
+  # check. By then the stopper holds the Lease, so only a map snapshot can
+  # pause saving, which takes seconds. The version check does not wait
+  # before its notice and the listener watchdog does not wait at all: both
+  # run again within the hour.
+  stopWaitSeconds: 120
+  # How long the backup and the census wait for a map snapshot to end before
+  # copying without a hold of their own: a cold copy for the backup, no
+  # snapshot for the census.
+  pauseWaitSeconds: 60
+  # Added to each job's activeDeadlineSeconds for its Lease: a job killed at
+  # its deadline still runs its EXIT trap, and so its resume, for up to its
+  # termination grace period (30s, the default, in every holder).
+  exitGraceSeconds: 60
+  pollSeconds: 10
+  alert:
+    enabled: true
 
 # Kills a server process that stopped while saving was held and will never
 # exit on its own. See templates/hold-wedge-watchdog.yaml. Renders only with

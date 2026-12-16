@@ -2,6 +2,7 @@
 {{- $name := printf "%s-listener-watchdog" (include "backup.serverPod" . | trimSuffix "-minecraft-bedrock-0") }}
 {{- $serverPod := include "backup.serverPod" . }}
 {{- $serverContainer := include "backup.serverStatefulSet" . }}
+{{- $deadline := 120 }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -24,6 +25,7 @@ rules:
     resources: ["pods/exec"]
     resourceNames: [{{ $serverPod | quote }}]
     verbs: ["create"]
+{{- include "saveHold.rbac" . | nindent 2 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -50,7 +52,8 @@ subjects:
 # It stops a server only when the container has been up longer than minAgeSeconds
 # (so it never races a restart in progress, or the restart job's own recovery),
 # the socket table was readable and shows no listener, and no TIME_WAIT socket
-# still holds the port. An unreadable table is reported and left alone.
+# still holds the port. An unreadable table is reported and left alone. While
+# saving is held it does not wait: the next run, five minutes on, looks again.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -66,7 +69,7 @@ spec:
     spec:
       backoffLimit: 0
       ttlSecondsAfterFinished: 86400
-      activeDeadlineSeconds: 120
+      activeDeadlineSeconds: {{ $deadline }}
       template:
         spec:
           restartPolicy: Never
@@ -100,12 +103,14 @@ spec:
                   value: {{ .Values.netherNet.signalingPort | quote }}
                 - name: MIN_AGE_SECONDS
                   value: {{ .Values.listenerWatchdog.minAgeSeconds | quote }}
+{{- include "saveHold.env" (dict "root" . "leaseSeconds" $deadline "waitSeconds" 0) | nindent 16 }}
               command: ["/bin/bash", "-c"]
               args:
                 - |
                   set -uo pipefail
                   NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
                   emit() { echo "{\"event\":\"$1\",\"detail\":\"${2:-}\"}"; }
+{{ include "saveHold.lib" . | indent 18 }}
 
                   started="$(timeout 10s kubectl get pod -n "$NS" "$SERVER_POD" \
                     -o jsonpath="{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].state.running.startedAt}" 2>/dev/null || true)"
@@ -144,7 +149,14 @@ spec:
                   fi
 
                   emit listener_missing "signaling port $SIGNAL_PORT not listening, container up ${age}s; stopping the server to restart it"
-                  if ! timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command stop >/dev/null 2>&1; then
+                  trap hold_lease_release EXIT
+                  rc=0
+                  hold_send "$HOLD_WAIT_SECONDS" stop || rc=$?
+                  if (( rc == 1 )); then
+                    emit skipped_hold "saving is held by $HOLD_BY; not stopping"
+                    exit 0
+                  fi
+                  if (( rc != 0 )); then
                     emit failed "could not deliver stop to $SERVER_POD"
                     exit 1
                   fi

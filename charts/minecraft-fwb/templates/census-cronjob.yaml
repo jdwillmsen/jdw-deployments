@@ -93,6 +93,7 @@ spec:
                 # names its own server container from the same helper.
                 - name: SERVER_CONTAINER
                   value: {{ include "backup.serverStatefulSet" . }}
+{{- include "saveHold.env" (dict "root" . "leaseSeconds" .Values.census.timeoutSeconds "waitSeconds" .Values.saveHold.pauseWaitSeconds) | nindent 16 }}
               command: ["/bin/bash", "/script/snapshot.sh"]
               resources:
 {{- toYaml .Values.census.resources | nindent 16 }}

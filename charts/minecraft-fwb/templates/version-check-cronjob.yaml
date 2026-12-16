@@ -61,6 +61,7 @@ spec:
                   value: {{ include "backup.serverStatefulSet" . }}
                 - name: NOTICE_ENABLED
                   value: {{ .Values.versionCheck.notice.enabled | quote }}
+{{- include "saveHold.env" (dict "root" . "leaseSeconds" .Values.versionCheck.timeoutSeconds "waitSeconds" .Values.saveHold.stopWaitSeconds) | nindent 16 }}
                 - name: CANDIDATE_IMAGE
                   value: "{{ index .Values "minecraft-bedrock" "image" "repository" }}:{{ index .Values "minecraft-bedrock" "image" "tag" }}"
 {{- if .Values.versionCheck.bot.enabled }}
@@ -81,6 +82,7 @@ spec:
                   NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
 
                   emit() { echo "{\"event\":\"$1\",\"detail\":\"${2:-}\"}"; }
+{{ include "saveHold.lib" . | indent 18 }}
 
                   # Production's currently-running version, read from the
                   # command line of the process actually serving the world.
@@ -374,6 +376,17 @@ spec:
                     exit 0
                   fi
 
+                  # A stop while saving is paused never finishes. Checked
+                  # before the notice without waiting, since the next hourly
+                  # run tries again, and the lock is kept through the notice
+                  # and the restart so the backup and the census cannot pause
+                  # saving under the stop.
+                  trap 'remove_candidate; hold_lease_release' EXIT
+                  if ! hold_send 0; then
+                    emit skipped_hold "production on $current, latest is $latest, but saving is held by $HOLD_BY; the next run tries again"
+                    exit 0
+                  fi
+
                   emit restarting "production on $current, latest is $latest"
 
                   # Warn players before disconnecting them.
@@ -468,8 +481,23 @@ spec:
                       -o jsonpath="{.metadata.uid} {.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].restartCount}" 2>/dev/null || true
                   }
 
-                  before="$(server_state)"
-                  if ! timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -- send-command stop >/dev/null 2>&1; then
+                  # An empty reading would make the first good poll look like
+                  # the restart and give the Lease back mid-shutdown.
+                  read_before() { before="$(server_state)"; [[ -n "$before" ]]; }
+                  # Only a map snapshot can pause saving while this job holds
+                  # the lock.
+                  rc=0
+                  HOLD_BEFORE_SEND=read_before hold_send "$HOLD_WAIT_SECONDS" stop || rc=$?
+                  if (( rc == 1 )); then
+                    emit skipped_hold "saving is held by $HOLD_BY after the notice; the next run tries again"
+                    [[ "$NOTICE_ENABLED" == "true" ]] && announce "§eRestart called off: the world is being saved. Carry on."
+                    exit 0
+                  fi
+                  if (( rc == 3 )); then
+                    emit failed "could not read $SERVER_POD state; not stopping a server whose restart cannot be verified"
+                    exit 1
+                  fi
+                  if (( rc != 0 )); then
                     emit failed "could not deliver stop to $SERVER_POD"
                     exit 1
                   fi
@@ -487,6 +515,7 @@ spec:
                     now="$(server_state)"
                     if [[ -n "$now" && "$now" != "$before" ]]; then
                       restarted="yes"
+                      HOLD_KEEP=0
                       break
                     fi
                     sleep 3
