@@ -45,8 +45,9 @@ spec:
         # otherwise-identical chat logs — with both named "bot" every chat
         # line appears twice in any log query and nothing can tell them apart.
         - name: bot2
-          image: "{{ .Values.bot2.image.repository }}:{{ .Values.bot2.image.tag }}"
-          imagePullPolicy: {{ .Values.bot2.image.pullPolicy }}
+          {{- $img := ternary .Values.bot2.crew.image .Values.bot2.image .Values.bot2.crew.enabled }}
+          image: "{{ $img.repository }}:{{ $img.tag }}"
+          imagePullPolicy: {{ $img.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -78,6 +79,21 @@ spec:
             {{- with .Values.bot2.seat }}
             - name: SEAT
               value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.bot2.crew.enabled }}
+            # Same as bot 1: crew reads the other variables here under the
+            # same names as afkbot, token cache included. Status and camera
+            # are set rather than left to crew's defaults, because a bot's
+            # position is a base location and a default that moved would
+            # publish it.
+            - name: CREW_MODE
+              value: idle
+            - name: STATUS_ADDR
+              value: "127.0.0.1:8080"
+            - name: CAMERA_ENABLED
+              value: "false"
+            - name: GOMEMLIMIT
+              value: {{ .Values.bot2.crew.goMemLimit | quote }}
             {{- end }}
             {{- if .Values.global.presence.enabled }}
             {{- $actor := include "actors.forValuesKey" (dict "root" . "key" "bot2") | fromJson }}
