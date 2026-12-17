@@ -1183,6 +1183,21 @@ bot2:
     tag: "1.14.11"
     pullPolicy: IfNotPresent
 
+  # Crew in idle mode in place of the image above, as bot has been since
+  # 2026-12-02. It reads the same token cache on the same volume, so turning
+  # this off is the rollback: the afkbot image takes over with no new sign-in.
+  # Renovate opens crew bumps here but does not merge them: a person does, and
+  # checks the bot rejoins and sits on its cushion.
+  crew:
+    enabled: true
+    image:
+      repository: ghcr.io/jdwillmsen/minecraft-crew
+      tag: "1.93.7"
+      pullPolicy: IfNotPresent
+    # Below resources.limits.memory, with room for what Go does not count.
+    # Move the two together.
+    goMemLimit: 420MiB
+
   # Distinct from bot.username so the two token caches never collide.
   username: fwb-afk-bot-2
 
@@ -1226,12 +1241,16 @@ bot2:
 
   # Sized from bot's live-measured usage (46m CPU / 89Mi, see above) rather
   # than guessed — same workload shape, same numbers.
+  #
+  # Memory raised for crew as bot's was: it keeps every chunk section it is
+  # sent, which afkbot does not. Bot measures 206-243Mi at radius 12, so this
+  # is the same size, and afkbot fits inside it too.
   resources:
     requests:
-      memory: 128Mi
+      memory: 256Mi
       cpu: 50m
     limits:
-      memory: 256Mi
+      memory: 512Mi
       cpu: 100m
 
   persistence:
