@@ -446,4 +446,31 @@ got="$(render --set bot.crew.enabled=false | bot_image_and_mode)"
 [ "$got" = "ghcr.io/jdwillmsen/minecraft-afk-bot -" ] || fail "crew off renders $got"
 echo "  ok: bot 1 switches between crew idle mode and afkbot"
 
+# Bot 2 is the same switch, and its cushion, facing and stow settings must
+# survive the move to crew, whose idle mode reads them under the same names.
+bot2_image_mode_env() {
+  python3 -c '
+import sys, yaml
+for d in yaml.safe_load_all(sys.stdin):
+    if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "jdwillmsen-minecraft-fwb-prd-afk-bot-2":
+        c = d["spec"]["template"]["spec"]["containers"][0]
+        env = {e["name"]: e.get("value") for e in c["env"]}
+        print(c["image"].split(":")[0], env.get("CREW_MODE", "-"), env.get("SEAT"), env.get("FACING"), env.get("STOW"))
+'
+}
+got="$(render --set bot2.crew.enabled=true | bot2_image_mode_env)"
+[ "$got" = "ghcr.io/jdwillmsen/minecraft-crew idle 128.5,70,229.5 89 true" ] || fail "bot 2 crew on renders $got"
+got="$(render --set bot2.crew.enabled=false | bot2_image_mode_env)"
+[ "$got" = "ghcr.io/jdwillmsen/minecraft-afk-bot - 128.5,70,229.5 89 true" ] || fail "bot 2 crew off renders $got"
+got="$(render | python3 -c '
+import sys, yaml
+for d in yaml.safe_load_all(sys.stdin):
+    if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "jdwillmsen-minecraft-fwb-prd-afk-bot-2":
+        c = d["spec"]["template"]["spec"]["containers"][0]
+        env = {e["name"]: e.get("value") for e in c["env"]}
+        print(env.get("CREW_MODE"), env.get("CAMERA_ENABLED"), env.get("STATUS_ADDR"), env.get("GOMEMLIMIT"), c["resources"]["limits"]["memory"])
+')"
+[ "$got" = "idle false 127.0.0.1:8080 420MiB 512Mi" ] || fail "bot 2 as shipped renders $got"
+echo "  ok: bot 2 switches between crew idle mode and afkbot"
+
 echo "PASS"
