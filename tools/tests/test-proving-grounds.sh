@@ -59,8 +59,8 @@ assert env["SERVER_UDP_PORTS"] == "104.53.12.62:19180-19199:31210-31229", env["S
 terms = pod["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
 assert terms == [{"matchExpressions": [{"key": "kubernetes.io/hostname", "operator": "In", "values": ["talos-lx0-6a4"]}]}], terms
 
-# Version pinned: LATEST is ahead of the Windows client.
-assert env["VERSION"] == "1.26.60.6", env["VERSION"]
+# Version pinned, so the server never moves ahead of the bots on its own.
+assert env["VERSION"] == "1.26.71.1", env["VERSION"]
 
 # A fresh creative flat world that signed-in players can join and cheat in.
 assert env["LEVEL_NAME"] == "proving-grounds" and env["LEVEL_TYPE"] == "FLAT", (env["LEVEL_NAME"], env["LEVEL_TYPE"])
