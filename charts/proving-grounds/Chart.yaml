@@ -3,7 +3,7 @@ name: proving-grounds
 description: Separate NetherNet Bedrock test server for signed-in joins, add-ons and later training bots
 type: application
 version: 0.1.0
-appVersion: "1.26.60.6"
+appVersion: "1.26.71.1"
 dependencies:
   - name: minecraft-bedrock
     version: 2.9.0

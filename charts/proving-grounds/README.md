@@ -94,7 +94,7 @@ shared with the main server and the lab.
   candidate pod (1 CPU, 2Gi limits), so it needs about 2560Mi of
   `limits.memory` free while it runs. That was exactly what was free before this
   server; with its 1Gi, pod creation by the check is refused. The check is off
-  while the main server and the lab are pinned to 1.26.60.6, so nothing fails
+  while the main server and the lab are pinned, so nothing fails
   today. **Before re-enabling `versionCheck` on either, raise the tenant
   quota's `limits.memory` by at least 1Gi, or remove this server.** The quota
   lives in the platform repo's tenant envelope, not here.
@@ -142,10 +142,10 @@ beside this chart and fails on any repeated kind and name or NodePort.
 storage class, node and secrets it needs; a new namespace would need its own
 governance entry for quota and limits.
 
-**No version check, no gate.** The version is pinned to 1.26.60.6 because
-LATEST (1.26.61.1) is ahead of the Windows client. A version-check CronJob would
-see the pin differ from LATEST and restart the server every hour, so none is
-rendered. Unpin once the public client catches up.
+**No version check, no gate.** The version is pinned, currently 1.26.71.1, and
+moves by hand: this server takes a new Bedrock version first, before the lab and
+the main server. A version-check CronJob would see the pin differ from LATEST
+and restart the server every hour, so none is rendered.
 
 **NetherNet probes.** The subchart's probes run `mc-monitor status-bedrock` in
 `auto` mode, which tries NetherNet first, so readiness passes and the pod is

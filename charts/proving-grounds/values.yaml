@@ -67,12 +67,13 @@ minecraft-bedrock:
 
   minecraftServer:
     eula: "TRUE"
-    # Pinned because LATEST moved the server to 1.26.61.1 before the Windows
-    # client had it (clients are still on 1.26.60), so no player could join.
-    # Unpin once the public client catches up. The version-check CronJob that
+    # Pinned rather than LATEST so the server and the bots' client library move
+    # together: on 2026-12-11 the bots moved to 1.26.70 while the main server
+    # stayed on 1.26.60, and none could join. This server takes a version first,
+    # to prove it before the main server does. The version-check CronJob that
     # restarts a server whose binary differs from LATEST is deliberately not in
     # this chart: with a pin it would restart the server every hour.
-    version: "1.26.60.6"
+    version: "1.26.71.1"
     difficulty: normal
     gameMode: creative
     levelName: proving-grounds
