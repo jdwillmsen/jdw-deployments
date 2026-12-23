@@ -171,7 +171,7 @@ for uid, name in other.items():
     for oid, od in all_deps.items():
         # An idle unit pins the first release with idle mode.
         if oid != uid and oid not in idle and "crew" in od["spec"]["template"]["spec"]["containers"][0]["image"]:
-            assert od["spec"]["template"]["spec"]["containers"][0]["image"].endswith(":1.93.10"), oid
+            assert od["spec"]["template"]["spec"]["containers"][0]["image"].endswith(":1.79.0"), oid
     # The lab's unit-kit pack, rebuild job and gate must not name it: they
     # would restart the lab or skip a real player. crew-control's roster lists
     # it once it runs, so that one is expected.
