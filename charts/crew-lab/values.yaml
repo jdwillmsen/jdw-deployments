@@ -76,10 +76,10 @@ minecraft-bedrock:
 
   minecraftServer:
     eula: "TRUE"
-    # Pinned because LATEST moved the server to 1.26.61.1 before the Windows
-    # client had it (clients are still on 1.26.60), so no player could join.
-    # Unpin, and re-enable versionCheck, once the public client catches up.
-    version: "1.26.60.6"
+    # Pinned rather than LATEST so the server and the crew's client library move
+    # together: crew.image.tag below must be built for this version. The lab
+    # takes a version before the main server does.
+    version: "1.26.71.1"
     difficulty: normal
     gameMode: survival
     levelName: crew-lab
@@ -497,7 +497,6 @@ crew:
     # left. No camera, as on FWB, so its memory reads as an FWB bot's would.
     - id: crew-27
       name: Amber
-      imageTag: "1.93.4"
       sharedVolume: true
       camera: false
       idle:
@@ -526,7 +525,7 @@ crew:
 
   image:
     repository: ghcr.io/jdwillmsen/minecraft-crew
-    tag: "1.79.0"
+    tag: "1.93.10"
     pullPolicy: IfNotPresent
 
   # Lab only: skip Microsoft sign-in. The lab server runs offline, so a signed
@@ -851,7 +850,6 @@ crew:
 # 'http://presence-stub:8090/stub/actors/<unit id>?state=parked'`.
 presenceStub:
   enabled: true
-  imageTag: "1.93.4"
   port: 8090
   default: present
 
