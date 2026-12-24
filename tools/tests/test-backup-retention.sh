@@ -302,7 +302,8 @@ for g in yaml.safe_load(open(work + "/rules.yaml"))["groups"]:
             fill_ann = r["annotations"]
 L = 'namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world"'
 firing = [{"exp_labels": {"severity": "critical", "namespace": "jdwillmsen-prd", "backup_job": "minecraft-fwb-backup", "artifact": "world"},
-           "exp_annotations": ann}]
+           # The value is the chunks gone, as a bare number for the alert relay.
+           "exp_annotations": dict(ann, value="12318")}]
 name = "alertname"
 def at(t, alerts):
     return {"eval_time": t, "alertname": "JdwillmsenMinecraftWorldArchiveChunksDropped", "exp_alerts": alerts}

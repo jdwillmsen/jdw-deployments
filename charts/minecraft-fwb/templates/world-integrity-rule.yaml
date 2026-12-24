@@ -51,6 +51,8 @@ spec:
             namespace: {{ .Release.Namespace }}
           annotations:
             summary: Minecraft FWB has lost {{ "{{ $value }}" }} world chunks
+            # The alert relay judges a growing loss on this number.
+            value: {{ `'{{ printf "%.0f" $value }}'` }}
             description: >-
               The map's census found {{ "{{ $value }}" }} chunks that this world has held
               before. A Bedrock world never deletes a chunk in normal play, so treat
@@ -87,18 +89,23 @@ spec:
           # gauge is a step function -- it changes only when a census lands, 15
           # minutes apart -- so there is nothing for it to flap between. The
           # rule above, which has to fire, carries none.
+          # Written as a difference so that the alert's value is the number of
+          # chunks gone, not the number left.
           expr: |
-            sum by (namespace) (max by (namespace, dimension) (mcmap_world_chunks{namespace="{{ .Release.Namespace }}"}))
-              <
-            sum by (namespace) (max by (namespace, dimension) (max_over_time(mcmap_world_chunks{namespace="{{ .Release.Namespace }}"}[{{ .Values.worldIntegrity.countBaselineWindow }}])))
+            (
+              sum by (namespace) (max by (namespace, dimension) (max_over_time(mcmap_world_chunks{namespace="{{ .Release.Namespace }}"}[{{ .Values.worldIntegrity.countBaselineWindow }}])))
+                -
+              sum by (namespace) (max by (namespace, dimension) (mcmap_world_chunks{namespace="{{ .Release.Namespace }}"}))
+            ) > 0
           for: 5m
           labels:
             severity: critical
             namespace: {{ .Release.Namespace }}
           annotations:
             summary: Minecraft FWB holds fewer world chunks than it recently did
+            value: {{ `'{{ printf "%.0f" $value }}'` }}
             description: >-
-              The world's chunk count is {{ "{{ $value }}" }}, below its own maximum over
+              The world holds {{ "{{ $value }}" }} fewer chunks than its own maximum over
               the last {{ .Values.worldIntegrity.countBaselineWindow }}. A played-in
               Bedrock world only gains chunks. This fires instead of the lost-chunk
               alert when the map has no ledger to compare against -- a fresh map volume,
@@ -277,13 +284,19 @@ spec:
           # No `max_over_time`: the high-water mark is read from the archives
           # that exist now, not from what the series once held, so it cannot
           # decay as samples age out of a window.
+          # The difference comes first so that the alert's value is the number of
+          # chunks gone; the comparison after it only decides whether to fire.
           expr: |
             (
+              max by (namespace, backup_job, artifact) (backup_archive_chunks_max{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+                -
+              max by (namespace, backup_job, artifact) (backup_last_artifact_chunks{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+            )
+            and
               max by (namespace, backup_job, artifact) (backup_last_artifact_chunks{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
                 <
               max by (namespace, backup_job, artifact) (backup_archive_chunks_max{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
                 * {{ .Values.worldIntegrity.archive.chunkTolerance }}
-            )
             and
               max by (namespace, backup_job, artifact) (backup_state_reported{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}) == 1
           for: {{ .Values.worldIntegrity.archive.for }}
@@ -292,6 +305,7 @@ spec:
             namespace: {{ .Release.Namespace }}
           annotations:
             summary: Newest Minecraft world archive holds fewer chunks than an older one
+            value: {{ `'{{ printf "%.0f" $value }}'` }}
             description: >-
               The newest archive has more than
               {{ subf 1.0 .Values.worldIntegrity.archive.chunkTolerance | mulf 100 | printf "%.0f" }}% fewer

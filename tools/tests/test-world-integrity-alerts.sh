@@ -54,6 +54,17 @@ for doc in yaml.safe_load_all(sys.stdin):
 
 promtool check rules "$work/rules.yaml" >/dev/null || fail "promtool rejected the rendered rules"
 
+# The alert relay reads `value` as the size of a loss, so only the rules that
+# can count one may set it, and only as the bare number.
+python3 - "$work/rules.yaml" <<'PY' || fail "the value annotation is not where the relay needs it"
+import sys, yaml
+rules = [r for g in yaml.safe_load(open(sys.argv[1]))["groups"] for r in g["rules"]]
+got = {r["alert"]: r["annotations"]["value"] for r in rules if "value" in r["annotations"]}
+want = {"JdwillmsenMinecraftWorld" + n: '{{ printf "%.0f" $value }}'
+        for n in ("ChunksLost", "ChunkCountDropped", "ArchiveChunksDropped")}
+assert got == want, got
+PY
+
 # The expression the archive alert shipped with, kept here and nowhere else: it
 # is the control for the baseline-reset case below and must never be a rule
 # this repo deploys. The only edit is the job name, which follows the release
@@ -114,6 +125,7 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB has lost 6460 world chunks"
+              value: "6460"
               description: "The map's census found 6460 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
@@ -144,6 +156,7 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB has lost 6460 world chunks"
+              value: "6460"
               description: "The map's census found 6460 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # Past the window. Nothing has measured the world for half an hour, which
@@ -177,6 +190,7 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB has lost 4753 world chunks"
+              value: "4753"
               description: "The map's census found 4753 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # The count is back to where it was, so the count rule is right to let go;
@@ -237,7 +251,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB holds fewer world chunks than it recently did"
-              description: "The world's chunk count is 123279, below its own maximum over the last 24h. A played-in Bedrock world only gains chunks. This fires instead of the lost-chunk alert when the map has no ledger to compare against -- a fresh map volume, or one that was restored -- so the count is the only evidence. It also fires after a deliberate restore to an older backup, which is a real statement about the world and clears once the baseline window rolls past it. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              value: "4753"
+              description: "The world holds 4753 fewer chunks than its own maximum over the last 24h. A played-in Bedrock world only gains chunks. This fires instead of the lost-chunk alert when the map has no ledger to compare against -- a fresh map volume, or one that was restored -- so the count is the only evidence. It also fires after a deliberate restore to an older backup, which is a real statement about the world and clears once the baseline window rolls past it. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # Nothing is missing against the ledger, so the other rule is right to
       # stay quiet. The two are not redundant; they answer different questions.
@@ -273,7 +288,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB holds fewer world chunks than it recently did"
-              description: "The world's chunk count is 123279, below its own maximum over the last 24h. A played-in Bedrock world only gains chunks. This fires instead of the lost-chunk alert when the map has no ledger to compare against -- a fresh map volume, or one that was restored -- so the count is the only evidence. It also fires after a deliberate restore to an older backup, which is a real statement about the world and clears once the baseline window rolls past it. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              value: "4753"
+              description: "The world holds 4753 fewer chunks than its own maximum over the last 24h. A played-in Bedrock world only gains chunks. This fires instead of the lost-chunk alert when the map has no ledger to compare against -- a fresh map volume, or one that was restored -- so the count is the only evidence. It also fires after a deliberate restore to an older backup, which is a real statement about the world and clears once the baseline window rolls past it. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   # The server's own report, and the reason its window is six hours. The
@@ -460,6 +476,7 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB has lost 6460 world chunks"
+              value: "6460"
               description: "The map's census found 6460 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \\"World chunk loss\\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 60m
