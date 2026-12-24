@@ -96,10 +96,51 @@ kubectl describe pod -n <namespace> <release>-minecraft-bedrock-0 | tail -20
 kubectl logs -n <namespace> <release>-minecraft-bedrock-0 -c <release>-minecraft-bedrock --tail=50
 ```
 
-Look for a node problem, a volume that remounted read-only (the
-`volume-recovery` CronJob handles that one automatically within five minutes),
-or a crash loop. If the probe pod itself is what is unhealthy, the alert to
+Look for a node problem, a volume that remounted
+[read-only](#volume-read-only), a pod left on a
+[superseded revision](#superseded-revision), or a crash loop. The
+`volume-recovery` CronJob reports the middle two and fixes neither. If the probe pod itself is what is unhealthy, the alert to
 read is `JdwillmsenMinecraftJoinProbeMissing` instead.
+
+## Volume read-only
+
+`JdwillmsenMinecraftWorldVolumeReadOnly`: the server is not ready and its log
+says it cannot write to the volume. **Do not send `stop`, delete the pod, or
+restart anything.** A restart or a remount can start a disk repair that drops
+files, which is how world data was lost on 2026-08-30.
+
+1. Copy the world off the volume first. While the server container is running:
+
+   ```bash
+   kubectl -n <namespace> exec <release>-minecraft-bedrock-0 -c <release>-minecraft-bedrock -- \
+     tar -C /data/worlds -cf - . > fwb-world-$(date -u +%Y%m%dT%H%M%SZ).tar
+   ```
+
+   Check the archive lists cleanly with `tar -tf`. If the container is not
+   running there is nothing to exec into: go to the owner now, and do not
+   improvise a mount.
+2. Involve the owner before anything else touches the pod. Note the newest
+   backup and map generation so the options are known
+   ([restore runbook](minecraft-fwb-restore-runbook.md)).
+
+## Superseded revision
+
+`JdwillmsenMinecraftServerStaleRevision`: the server is not ready and its
+StatefulSet wants a newer revision than the pod runs. **Never delete the pod
+or `kubectl rollout restart`.**
+
+1. Read the server log. If it mentions a read-only file system, follow
+   [Volume read-only](#volume-read-only) instead.
+2. Check that no backup or map snapshot is running
+   (`kubectl -n <namespace> get jobs`): a `stop` never finishes while saving is
+   paused.
+3. With the server process running, `tools/mc announce` the restart, wait 120
+   seconds, confirm `tools/mc players` shows nobody, then
+   `tools/mc run stop`. The container restarts in place, and once it is Ready
+   the StatefulSet rolls the pod forward itself.
+4. If the server never starts (for example `CreateContainerConfigError`), a
+   `stop` has nothing to reach. Fix or revert the change that made the new
+   revision and involve the owner.
 
 ## Joinable but a player still cannot get in
 
@@ -123,6 +164,8 @@ and tells them to update; there is nothing to fix here.
 | `JdwillmsenMinecraftUnjoinable` | no handshake for 10m | players cannot get in, whatever the pod says |
 | `JdwillmsenMinecraftJoinProbeMissing` | no probe series for 15m | nothing is watching joinability |
 | `JdwillmsenMinecraftAgentSessionStale` | no agent session reached spawn in 2.5 recycles | a real account cannot complete a join, or the recycle stopped |
+| `JdwillmsenMinecraftWorldVolumeReadOnly` | three five-minute checks in 16m | [copy the world before anything restarts it](#volume-read-only) |
+| `JdwillmsenMinecraftServerStaleRevision` | three five-minute checks in 16m | [down on an old revision](#superseded-revision) |
 
 The last one only exists while `agent.sessionRecycleMs` is non-zero. It is the
 deeper check: the probe stops before authentication, so a failure that lives in

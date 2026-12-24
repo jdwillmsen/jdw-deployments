@@ -152,10 +152,12 @@ spec:
                 exit 0
               fi
 
-              READY="$(kubectl get pod -n "$NS" "$SERVER_POD" \
-                -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null || echo "")"
-              if [[ "$READY" != "true" ]]; then
-                emit skipped "server not ready, nobody is connected to warn"
+              # Running, not ready: a readiness dip of a few seconds leaves
+              # players connected, and they are owed the warning.
+              RUNNING="$(kubectl get pod -n "$NS" "$SERVER_POD" \
+                -o jsonpath="{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].state.running.startedAt}" 2>/dev/null || echo "")"
+              if [[ -z "$RUNNING" ]]; then
+                emit skipped "server not running, nobody is connected to warn"
                 exit 0
               fi
 
