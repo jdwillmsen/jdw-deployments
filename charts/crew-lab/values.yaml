@@ -970,7 +970,7 @@ dailyRestart:
   schedule: "45 7 * * *"
   startingDeadlineSeconds: 1200
   noticeSeconds: 30
-  image: alpine/k8s:1.37.2
+  image: alpine/k8s:1.37.4
   timeoutSeconds: 300
   ttlSecondsAfterFinished: 172800
   resources:
