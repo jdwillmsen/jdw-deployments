@@ -99,8 +99,12 @@ kubectl logs -n <namespace> <release>-minecraft-bedrock-0 -c <release>-minecraft
 Look for a node problem, a volume that remounted
 [read-only](#volume-read-only), a pod left on a
 [superseded revision](#superseded-revision), or a crash loop. The
-`volume-recovery` CronJob reports the middle two and fixes neither. If the probe pod itself is what is unhealthy, the alert to
-read is `JdwillmsenMinecraftJoinProbeMissing` instead.
+`volume-recovery` CronJob reports the middle two and fixes neither. If it
+cannot read the running server's log it reports `volume_unknown` and its Job
+fails, which raises `JdwillmsenMinecraftVolumeRecoveryFailing` when it keeps
+happening: read the log yourself, and do not send `stop` before you have. If the
+probe pod itself is what is unhealthy, the alert to read is
+`JdwillmsenMinecraftJoinProbeMissing` instead.
 
 ## Volume read-only
 
