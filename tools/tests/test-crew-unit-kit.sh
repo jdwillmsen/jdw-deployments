@@ -159,6 +159,8 @@ for n in names:
     m = re.fullmatch(r"functions/kits/(\w+)/t(\d)\.mcfunction", n)
     if m:
         assert f"structures/kit_{m[1]}_t{m[2]}.mcstructure" in names and b"scriptevent kits:arrange" in body and b"tag @s add kitted" in body, n
+        # Held before the pieces exist, and only ever lengthening a longer hold.
+        assert body.startswith(b"scoreboard players set @s[scores={kitwait=..3}] kitwait 4\n"), n
     m = re.fullmatch(r"functions/mobs/(\w+)/t(\d)\.mcfunction", n)
     if m:
         assert f"structures/mob_{m[1]}_t{m[2]}.mcstructure" in names, n
@@ -339,9 +341,29 @@ player.runCommand = () => entities.push(
   dropped("d", undefined, "minecraft:golden_apple"));
 const before = state();
 handler({ id: "kits:refit", message: "Legendary Duelist", sourceEntity: player });
-if (entities.map((e) => e.id).join() !== "old" || given.join() !== "netherite_helmet,golden_apple" || state() !== before) {
+// The helmet goes onto its bare slot, the rest of what is lacking into the
+// inventory, and nothing of the load stays on the ground.
+if (entities.map((e) => e.id).join() !== "old" || given.join() !== "golden_apple" ||
+    worn.Head?.typeId !== "minecraft:netherite_helmet" || state() !== before) {
   console.error("refit left", entities.map((e) => e.id), "gave", given, state());
   process.exit(1);
+}
+// A lower tier gets its own kit back; a netherite kit of another role or a
+// higher tier was handed out and stays.
+for (const [name, typeId, loads] of [
+  ["§9Rare Vanguard Chestplate", "minecraft:iron_chestplate", 1],
+  ["§dEpic Duelist Chestplate", "minecraft:diamond_chestplate", 1],
+  ["§c§lMythic Duelist Chestplate", "minecraft:netherite_chestplate", 0],
+  ["§6§lLegendary Vanguard Chestplate", "minecraft:netherite_chestplate", 0],
+]) {
+  reset(item(name, typeId));
+  let ran = 0;
+  player.runCommand = () => void ran++;
+  handler({ id: "kits:refit", message: "Legendary Duelist", sourceEntity: player });
+  if (ran !== loads) {
+    console.error("refit ran", ran, "for", name);
+    process.exit(1);
+  }
 }""")
 PY
 node "$work/main.mjs" || fail "a warrior does not shed another role's kit"

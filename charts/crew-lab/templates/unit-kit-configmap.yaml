@@ -247,18 +247,19 @@ data:
     // A named piece is known by its name, food and arrows by their type.
     const keyOf = (item) => plain(item) || item.typeId;
 
-    // Another role's chestplate on its back is a kit a run handed out.
-    function wearsOtherRole(player, owner) {
+    // A netherite kit that is not its own (another role's, or a higher tier)
+    // was handed to it and stays. A lower tier is put back to its own kit.
+    function wearsHandedKit(player, owner) {
       const chest = plain(player.getComponent("equippable").getEquipment(EquipmentSlot.Chest));
-      return !!chest && KIT_GEAR.test(chest) && !chest.startsWith(`${owner} `);
+      return !!chest && /^(Legendary|Mythic) /.test(chest) && KIT_GEAR.test(chest) && !chest.startsWith(`${owner} `);
     }
 
     // A squad warrior short of a piece gets the pieces it lacks and no others.
-    // The loaded kit is sorted the same tick: what it lacks goes straight into
-    // its inventory, so no warrior standing by can pick a piece up, and what it
-    // already has is discarded, so nothing piles up.
+    // The loaded kit is sorted the same tick: what it lacks goes straight onto
+    // it, so no warrior standing by can pick a piece up, and the rest is
+    // discarded, so nothing piles up.
     function refit(player, owner) {
-      if (!player.isValid || wearsOtherRole(player, owner)) return;
+      if (!player.isValid || wearsHandedKit(player, owner)) return;
       const inv = player.getComponent("inventory").container;
       const worn = player.getComponent("equippable");
       const have = new Set();
@@ -270,8 +271,14 @@ data:
       for (const entity of dropped()) {
         if (before.has(entity.id)) continue;
         const item = entity.getComponent("item")?.itemStack;
-        // A full inventory leaves the piece lying to be picked up later.
-        if (item && (have.has(keyOf(item)) || !inv.addItem(item))) entity.remove();
+        // Nothing of the load is left lying, or a full inventory would gather
+        // another copy every time; armour goes onto a bare slot regardless.
+        if (item && !have.has(keyOf(item))) {
+          const slot = WORN[item.typeId.split("_").pop()];
+          if (slot && !worn.getEquipment(slot)) worn.setEquipment(slot, item);
+          else inv.addItem(item);
+        }
+        entity.remove();
       }
     }
 
@@ -386,8 +393,10 @@ data:
     death, a loss) is given just what it lacks; one carried but not worn gets
     the wearing step, which also drops another role's pieces. A warrior in its
     own kit sheds other kits' gear and second copies of its own, never food or
-    blocks. One wearing another role's chestplate was handed that kit by a run
-    and is left alone, and a duel's hold on kitwait stops all of it. The kits
+    blocks. One wearing a netherite chestplate that is not its own (another
+    role's, or a higher tier) was handed that kit and is left alone; one left
+    in a lower tier gets its own back. A duel's hold on kitwait stops all of
+    it, and every catalog kit function holds it for a few seconds. The kits
     carry fewer golden apples than the
     plain kit did, so they are topped up outside the cooldown, by give because
     the kit's items own the hotbar. A top-up that did not land (a full
