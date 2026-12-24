@@ -1,0 +1,43 @@
+{{- if .Values.volumeRecovery.enabled }}
+# The alerts for what volume-recovery finds. It only reports, so these are how
+# anyone hears of it. Same ruler and namespace constraint as
+# world-integrity-loki-rule.yaml.
+#
+# Three reports inside 16 minutes means three five-minute runs found it, so a
+# brief readiness dip or an in-place restart does not page.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-volume-recovery-loki-rules
+  namespace: {{ .Release.Namespace }}
+  labels:
+    loki_rule: "true"
+data:
+  minecraft-fwb-volume-recovery.yaml: |
+    groups:
+      - name: minecraft-fwb-volume-recovery
+        interval: 1m
+        rules:
+          - alert: JdwillmsenMinecraftWorldVolumeReadOnly
+            expr: |
+              sum(count_over_time({namespace="{{ .Release.Namespace }}", container="recovery"} |= `"event":"read_only_volume","pod":"{{ include "backup.serverPod" . }}"` [16m])) >= 3
+            labels:
+              severity: critical
+              tenant: jdwillmsen
+              namespace: {{ .Release.Namespace }}
+            annotations:
+              summary: "Minecraft FWB volume is read-only: copy the world BEFORE anything restarts it"
+              description: "Do NOT send console stop, delete the pod or restart anything: a restart or remount can start a disk repair that drops files. First copy the world off the volume, then involve the owner."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/minecraft-fwb-joinability-runbook.md#volume-read-only"
+          - alert: JdwillmsenMinecraftServerStaleRevision
+            expr: |
+              sum(count_over_time({namespace="{{ .Release.Namespace }}", container="recovery"} |= `"event":"stale_revision","pod":"{{ include "backup.serverPod" . }}"` [16m])) >= 3
+            labels:
+              severity: critical
+              tenant: jdwillmsen
+              namespace: {{ .Release.Namespace }}
+            annotations:
+              summary: "Minecraft FWB is down on a superseded revision"
+              description: "Check the volume is not read-only and no backup or map snapshot is running (a stop never finishes while saving is paused). Then announce 120s and send console stop with nobody online. Never delete the pod or rollout restart."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/minecraft-fwb-joinability-runbook.md#superseded-revision"
+{{- end }}

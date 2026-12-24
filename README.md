@@ -226,9 +226,8 @@ depends on it. Do not collapse them.
    `argocd/prd/config.yaml`, after `values.yaml` and `values-prd.yaml` (order
    matters — it merges over both). The server pod restarts (see above);
    confirm it comes back healthy (`tools/mc status`) before continuing. If it
-   does not, remove that line again — the revert only takes effect once the
-   wedged pod is deleted, which `volume-recovery` now does within five minutes
-   on its own.
+   does not, remove that line again. A wedged pod may then need a person:
+   see "Superseded revision" in `docs/minecraft-fwb-joinability-runbook.md`.
 4. Publish the image tag named in `agent.image.tag`, then set
    `agent.enabled: true` and merge/sync.
 5. Complete the agent's one-time Microsoft sign-in. As of agent 0.28.0 the

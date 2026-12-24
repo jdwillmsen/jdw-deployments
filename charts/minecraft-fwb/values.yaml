@@ -900,37 +900,23 @@ deployAnnounce:
 
 volumeRecovery:
   # The server's volume has twice remounted read-only underneath a running pod
-  # after a transient error on the iSCSI path. Kubernetes cannot recover from
-  # that on its own: the kubelet restarts the container, the entrypoint runs
-  # again against the same mount, and it fails again -- so the pod sits in
-  # CrashLoopBackOff indefinitely. Deleting the pod is what unpublishes and
-  # republishes the volume, and nothing does that automatically.
-  #
-  # A liveness probe cannot substitute. Probes restart containers, which is
-  # precisely the action that does not work here.
-  #
-  # The same actor also clears a second deadlock that only a pod delete can
-  # break: a pod that never became Ready is never replaced by its StatefulSet,
-  # so once the StatefulSet moves to a new revision the old pod holds the
-  # server down until someone deletes it by hand. That branch is gated on the
-  # revision mismatch alone -- see the comment on it -- and needs neither the
-  # signature nor the restart threshold below.
+  # after a transient error on the iSCSI path, and a pod can also be left down
+  # on a superseded revision. This job notices both and alerts. It never
+  # deletes or restarts anything: a pod delete moves the world volume, and the
+  # disk repair that can follow lost world data on 2026-08-30. What a person
+  # does about each alert is in docs/minecraft-fwb-joinability-runbook.md.
   enabled: true
 
-  # Five minutes bounds the outage without polling hard. The last occurrence
+  # Five minutes bounds the time to notice without polling hard. The last occurrence
   # ran thirteen minutes and was noticed only by chance.
   schedule: "*/5 * * * *"
   image: alpine/k8s:1.37.2
 
-  # Deletion is gated on this exact line rather than on "not ready", so a pod
-  # failing for a reason deletion cannot fix is left in its crash loop where it
-  # stays visible instead of being recreated forever.
-  signature: "Read-only file system"
-
-  # A slow first start is not a fault: the server downloads its binary and the
-  # chart allows ten minutes for it. Requiring repeated restarts as well as the
-  # signature keeps this from firing on a pod that is merely still starting.
-  minRestarts: 2
+  # An extended regular expression for the line a tool prints when it cannot
+  # write to the volume. It must end the line, after a `tool: ` or Go's `open `,
+  # and the line may hold no bracket, brace or double quote: every server and
+  # script log line does, and players choose text that appears in those.
+  signature: "^([^][{}\" ]+:|open )([^][{}\"]*:)? [Rr]ead-only file system$"
 
   # Ceiling for a single run, which normally finishes in about three seconds.
   # Exists so a run that hangs fails visibly instead of suspending recovery:

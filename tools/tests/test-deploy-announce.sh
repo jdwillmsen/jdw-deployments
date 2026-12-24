@@ -77,11 +77,23 @@ if [[ "$1" == "exec" ]]; then
   exit 0
 fi
 if [[ "$1" == "get" ]]; then
-  if [[ "$*" == "get pod"* && "$*" != *".ready"* ]]; then
+  if [[ "$*" == "get pod"* && "$*" != *containerStatuses* ]]; then
     [[ "${FAKE_EXISTS:-yes}" == "no" ]] && exit 1
     exit 0
   fi
-  [[ "$*" == *".ready"* ]] && { printf '%s' "${FAKE_READY:-true}"; exit 0; }
+  # A sidecar is listed first and is always running and ready, so a read by
+  # position sees it and not the server. FAKE_RUNNING is the server's state,
+  # FAKE_READY its probe.
+  if [[ "$*" == *containerStatuses* ]]; then
+    if [[ "$*" == *"containerStatuses[0]"* ]]; then
+      printf 'true'
+    elif [[ "$*" == *"[?(@.name=='$SERVER_CONTAINER')].state.running"* ]]; then
+      [[ "${FAKE_RUNNING:-true}" == "true" ]] && printf '2026-01-01T00:00:00Z'
+    elif [[ "$*" == *"[?(@.name=='$SERVER_CONTAINER')].ready"* ]]; then
+      printf '%s' "${FAKE_READY:-true}"
+    fi
+    exit 0
+  fi
   [[ "$*" == *"data.hash"* ]] && { printf '%s' "$FAKE_LIVE_SERVER"; exit 0; }
   [[ "$*" == *"data.agentHash"* ]] && { printf '%s' "$FAKE_LIVE_AGENT"; exit 0; }
   [[ "$*" == *"data.mapHash"* ]] && { printf '%s' "$FAKE_LIVE_MAP"; exit 0; }
@@ -210,9 +222,13 @@ echo "  ok: names that do not account for the count announce"
 # --- the hook never blocks a sync --------------------------------------------
 out="$(run FAKE_LIVE_MAP=old FAKE_EXISTS=no)"
 [ "$(tellraws "$out")" = 0 ] || fail "an absent server pod has nobody to tell"
-out="$(run FAKE_LIVE_MAP=old FAKE_READY=false)"
-[ "$(tellraws "$out")" = 0 ] || fail "an unready server has nobody to tell"
-echo "  ok: an absent or unready server is skipped with exit 0"
+out="$(run FAKE_LIVE_MAP=old FAKE_RUNNING=false FAKE_READY=false)"
+[ "$(tellraws "$out")" = 0 ] || fail "a server that is not running has nobody to tell"
+echo "  ok: an absent or stopped server is skipped with exit 0"
+
+out="$(run FAKE_LIVE_SERVER=old FAKE_READY=false)"
+has "$out" "Server update incoming" "a running server that fails its probe still has players to warn"
+echo "  ok: a readiness dip still warns before a rollout"
 
 # --- the digests -------------------------------------------------------------
 digests() {

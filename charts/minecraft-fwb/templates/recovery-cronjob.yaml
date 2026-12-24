@@ -47,8 +47,8 @@ spec:
                   value: {{ include "backup.serverPod" . }}
                 - name: SERVER_STATEFULSET
                   value: {{ include "backup.serverStatefulSet" . }}
-                - name: MIN_RESTARTS
-                  value: {{ .Values.volumeRecovery.minRestarts | quote }}
+                - name: SERVER_CONTAINER
+                  value: {{ include "backup.serverStatefulSet" . }}
                 - name: SIGNATURE
                   value: {{ .Values.volumeRecovery.signature | quote }}
               command: ["/bin/bash", "-c"]
@@ -59,93 +59,58 @@ spec:
 
                   emit() { echo "{\"event\":\"$1\",\"pod\":\"$SERVER_POD\",\"detail\":\"${2:-}\"}"; }
 
+                  # The log line above is what the alert counts; the Kubernetes
+                  # event is for whoever describes the pod.
+                  report() {
+                    emit "$1" "$2"
+                    printf '{"apiVersion":"v1","kind":"Event","metadata":{"generateName":"%s.","namespace":"%s"},"involvedObject":{"apiVersion":"v1","kind":"Pod","name":"%s","namespace":"%s"},"type":"Warning","reason":"%s","message":"%s","source":{"component":"volume-recovery"},"firstTimestamp":"%s","lastTimestamp":"%s","count":1}' \
+                      "$SERVER_POD" "$NS" "$SERVER_POD" "$NS" "$3" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                      | kubectl create -n "$NS" --validate=false -f - >/dev/null 2>&1 \
+                      || emit event_not_recorded "$3"
+                  }
+
                   if ! kubectl get pod -n "$NS" "$SERVER_POD" >/dev/null 2>&1; then
                     emit skipped "server pod absent"
                     exit 0
                   fi
 
+                  # By name: the pod has sidecars, and the server is not the
+                  # first container in its status.
                   READY="$(kubectl get pod -n "$NS" "$SERVER_POD" \
-                    -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null || echo "")"
+                    -o jsonpath="{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].ready}" 2>/dev/null || echo "")"
                   if [[ "$READY" == "true" ]]; then
                     emit healthy
                     exit 0
                   fi
 
-                  # A StatefulSet will not replace a pod that has never become
-                  # Ready, so a pod wedged on a revision the StatefulSet has
-                  # already moved past stays wedged forever and no controller
-                  # will ever act. Deleting it is the only way forward, and the
-                  # trigger is self-limiting: the replacement carries the
-                  # current revision, so this branch cannot fire on it again no
-                  # matter why it fails. That is what separates this from the
-                  # signature-gated branch below, which needs a restart count
-                  # precisely because the pod there is on the current revision.
+                  # Nothing here ever deletes or restarts the pod: deleting it
+                  # moves the world volume, and the disk repair that can follow
+                  # drops files. This reports, and a person decides.
                   #
-                  # Restart count is not usable here. The wedge that motivated
-                  # this branch was CreateContainerConfigError against a secret
-                  # that never materialised, which never starts a container and
-                  # so never increments a restart -- it sat at zero for 40
-                  # hours while the threshold below waited for two.
+                  # The read-only check comes first because its remedy differs:
+                  # any restart is unsafe until the world has been copied.
+                  # Both the live and previous container are read, whichever
+                  # attempt died last.
+                  for source in "" "--previous"; do
+                    # shellcheck disable=SC2086
+                    if kubectl logs -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" $source --tail=50 2>/dev/null \
+                        | grep -qE "$SIGNATURE"; then
+                      report read_only_volume "Server not ready and its volume is read-only. Do NOT stop or restart it: copy the world off the volume first, then involve the owner." WorldVolumeReadOnly
+                      exit 0
+                    fi
+                  done
+
+                  # A StatefulSet will not replace a pod that never became
+                  # Ready, so one on a superseded revision can stay down until
+                  # somebody acts.
                   UPDATE_REV="$(kubectl get statefulset -n "$NS" "$SERVER_STATEFULSET" \
                     -o jsonpath='{.status.updateRevision}' 2>/dev/null || echo "")"
                   POD_REV="$(kubectl get pod -n "$NS" "$SERVER_POD" \
                     -o jsonpath='{.metadata.labels.controller-revision-hash}' 2>/dev/null || echo "")"
                   if [[ -n "$UPDATE_REV" && -n "$POD_REV" && "$UPDATE_REV" != "$POD_REV" ]]; then
-                    emit recovering "not ready on stale revision $POD_REV, StatefulSet wants $UPDATE_REV"
-                    # --wait=false for the reason spelled out on the other
-                    # delete below: the default wait needs a list verb this
-                    # actor does not hold, and hangs forever without it.
-                    kubectl delete pod -n "$NS" "$SERVER_POD" --wait=false
-                    emit deleted "StatefulSet will recreate it on the revision it already wants"
+                    report stale_revision "Server not ready on a superseded revision. Check no backup or map snapshot is running, announce 120s, then console stop with nobody online. Never delete the pod." ServerStaleRevision
                     exit 0
                   fi
 
-                  # A pod that is merely slow to start must not be deleted. The
-                  # server downloads its binary on first boot and the chart
-                  # allows ten minutes for it, so "not ready" alone is not a
-                  # fault — restarting it would turn a slow start into a loop
-                  # that never completes.
-                  RESTARTS="$(kubectl get pod -n "$NS" "$SERVER_POD" \
-                    -o jsonpath='{.status.containerStatuses[0].restartCount}' 2>/dev/null || echo 0)"
-                  if [[ "${RESTARTS:-0}" -lt "$MIN_RESTARTS" ]]; then
-                    emit waiting "not ready, $RESTARTS restarts, below the $MIN_RESTARTS threshold"
-                    exit 0
-                  fi
-
-                  # Act only on this one failure, identified by the message the
-                  # entrypoint prints when it cannot write to the volume. A
-                  # broad "not ready and restarting" trigger would also delete
-                  # pods failing for reasons deletion cannot fix -- a bad image,
-                  # a corrupt world -- converting a visible crash loop into an
-                  # endless recreate loop that hides it.
-                  #
-                  # Both the live and previous container are checked: the log
-                  # of interest belongs to whichever attempt most recently died.
-                  FOUND=""
-                  for source in "" "--previous"; do
-                    # shellcheck disable=SC2086
-                    if kubectl logs -n "$NS" "$SERVER_POD" $source --tail=50 2>/dev/null \
-                        | grep -qF "$SIGNATURE"; then
-                      FOUND="yes"
-                      break
-                    fi
-                  done
-
-                  if [[ -z "$FOUND" ]]; then
-                    emit ignored "not ready with $RESTARTS restarts, but no read-only signature — left alone"
-                    exit 0
-                  fi
-
-                  emit recovering "read-only volume after $RESTARTS restarts, deleting pod to force remount"
-                  # --wait=false is load-bearing, not a speed-up. kubectl's
-                  # default wait polls for the object to disappear using a
-                  # watch, and a watch needs the list verb this actor
-                  # deliberately does not hold. The delete itself succeeds and
-                  # the server recovers, but the wait then retries a forbidden
-                  # list forever -- and with concurrencyPolicy: Forbid, that
-                  # hung Job blocks every future recovery. Observed in
-                  # production: the actor fixed one outage and wedged itself
-                  # against the next.
-                  kubectl delete pod -n "$NS" "$SERVER_POD" --wait=false
-                  emit deleted "StatefulSet will recreate it; the volume is published fresh"
+                  emit ignored "not ready, neither read-only nor on a superseded revision"
 {{- end }}

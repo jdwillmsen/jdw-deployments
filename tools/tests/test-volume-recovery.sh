@@ -1,142 +1,149 @@
 #!/usr/bin/env bash
-# Exercises the recovery CronJob's decision logic against staged pod states.
-#
-# The script under test ends in `kubectl delete pod`, so it is tested rather
-# than reasoned about. The shim below forwards reads to the real kubectl and
-# intercepts delete, which means these cases can run against a live cluster
-# without being able to remove anything.
+# Exercises the volume-recovery CronJob's decisions against staged pod states,
+# and checks that it can only report: neither its script nor its Role may
+# delete or change anything.
 #
 # The script is extracted from the rendered chart rather than copied here, so
 # the test cannot drift away from what actually ships.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"
+chart="$here/charts/minecraft-fwb"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-helm template minecraft-fwb "$here/charts/minecraft-fwb" \
-  -f "$here/charts/minecraft-fwb/values.yaml" \
-  --set volumeRecovery.enabled=true \
-  | python3 -c "
-import sys, yaml
-for doc in yaml.safe_load_all(sys.stdin):
-    if doc and doc.get('kind') == 'CronJob' and 'volume-recovery' in doc['metadata']['name']:
-        print(doc['spec']['jobTemplate']['spec']['template']['spec']['containers'][0]['args'][0])
-" > "$work/recovery.sh"
+helm template minecraft-fwb "$chart" -f "$chart/values.yaml" \
+  --set volumeRecovery.enabled=true > "$work/render.yaml"
+
+# Writes the script and its signature, and checks what the rest of the render
+# promises about it.
+python3 - "$work/render.yaml" "$work" <<'PY' || fail "the rendered chart is not what the recovery job needs"
+import shlex, sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+def one(kind, suffix):
+    return next(d for d in docs if d["kind"] == kind and d["metadata"]["name"].endswith(suffix))
+job = one("CronJob", "-volume-recovery")
+c = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+env = {e["name"]: e.get("value") for e in c["env"]}
+open(sys.argv[2] + "/recovery.sh", "w").write(c["args"][0])
+open(sys.argv[2] + "/signature", "w").write(env["SIGNATURE"])
+
+sts = next(d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"] == env["SERVER_STATEFULSET"])
+names = [x["name"] for x in sts["spec"]["template"]["spec"]["containers"]]
+assert env.get("SERVER_CONTAINER") in names, "SERVER_CONTAINER %r is not one of %s" % (env.get("SERVER_CONTAINER"), names)
+
+granted = {(res, verb) for r in one("Role", "-volume-recovery")["rules"] for res in r["resources"] for verb in r["verbs"]}
+allowed = {("pods", "get"), ("pods/log", "get"), ("statefulsets", "get"), ("events", "create")}
+assert granted == allowed, "the Role grants %s, want exactly %s" % (sorted(granted), sorted(allowed))
+
+rules = yaml.safe_load(one("ConfigMap", "-volume-recovery-loki-rules")["data"]["minecraft-fwb-volume-recovery.yaml"])
+rules = {r["alert"]: r for r in rules["groups"][0]["rules"]}
+assert len(rules) == 2, sorted(rules)
+for name, r in rules.items():
+    assert r["expr"].strip().endswith("[16m])) >= 3"), "%s must need three runs: %s" % (name, r["expr"])
+    assert 'container="%s"' % c["name"] in r["expr"], name
+    assert r["labels"]["severity"] == "critical" and r["labels"]["tenant"] == "jdwillmsen", name
+    for event in ("read_only_volume", "stale_revision"):
+        if '"%s"' % event in r["expr"]:
+            assert event in c["args"][0], "the script never reports " + event
+PY
 [ -s "$work/recovery.sh" ] || fail "could not extract the recovery script from the chart"
 
-mkdir -p "$work/sa"
+# A delete that no staged state reaches would still be one edit from running.
+if grep -nE 'kubectl +(delete|patch|replace|apply|scale|rollout|drain|evict|exec)|send-command' "$work/recovery.sh"; then
+  fail "the recovery script must only read and report"
+fi
+
+mkdir -p "$work/sa" "$work/bin"
 echo -n "test-ns" > "$work/sa/namespace"
 sed -i "s|/var/run/secrets/kubernetes.io/serviceaccount/namespace|$work/sa/namespace|" "$work/recovery.sh"
 
-mkdir -p "$work/bin"
 cat > "$work/bin/kubectl" <<'SHIM'
 #!/usr/bin/env bash
-if [[ "$1" == "delete" ]]; then
-  # Real kubectl waits for the object to go by establishing a watch, and a
-  # watch requires the list verb this actor deliberately does not hold. Without
-  # --wait=false the delete lands but the wait never returns, which is exactly
-  # how the actor wedged itself in production after its first real recovery.
-  if [[ "$*" != *"--wait=false"* ]]; then
-    echo 'pods is forbidden: cannot list resource "pods"' >&2
-    sleep 3600
-  fi
-  echo "__DELETE_CALLED__"; exit 0
-fi
-if [[ "$1" == "get" ]]; then
-  [[ "${FAKE_EXISTS:-yes}" == "no" ]] && exit 1
-  [[ "$*" == *"containerStatuses[0].ready"* ]] && { printf '%s' "${FAKE_READY:-true}"; exit 0; }
-  [[ "$*" == *"restartCount"* ]] && { printf '%s' "${FAKE_RESTARTS:-0}"; exit 0; }
-  # Default both revisions to the same value: unless a case says otherwise the
-  # StatefulSet is fully rolled out, so the revision branch never fires and the
-  # cases that predate it stage exactly what they always did.
-  [[ "$*" == *"updateRevision"* ]] && { printf '%s' "${FAKE_UPDATE_REV:-rev-current}"; exit 0; }
-  [[ "$*" == *"controller-revision-hash"* ]] && { printf '%s' "${FAKE_POD_REV:-rev-current}"; exit 0; }
-  exit 0
-fi
-[[ "$1" == "logs" ]] && { printf '%s\n' "${FAKE_LOGS:-}"; exit 0; }
-exit 0
+case "$1" in
+  get)
+    [[ "${FAKE_EXISTS:-yes}" == "no" ]] && exit 1
+    # A sidecar is listed first and is always ready, so a read by position sees
+    # it and not the server.
+    if [[ "$*" == *containerStatuses* ]]; then
+      if [[ "$*" == *"containerStatuses[0]"* ]]; then printf 'true'
+      elif [[ "$*" == *"[?(@.name=='server')].ready"* ]]; then printf '%s' "${FAKE_READY:-true}"
+      fi
+      exit 0
+    fi
+    [[ "$*" == *updateRevision* ]] && { printf '%s' "${FAKE_UPDATE_REV-rev-current}"; exit 0; }
+    [[ "$*" == *controller-revision-hash* ]] && { printf '%s' "${FAKE_POD_REV-rev-current}"; exit 0; }
+    exit 0 ;;
+  logs)
+    # Logs without the server named are a sidecar's, which say nothing of it.
+    [[ "$*" == *"-c server "* ]] && printf '%s\n' "${FAKE_LOGS:-}"
+    exit 0 ;;
+  create) cat >> "$STATE_DIR/events"; exit "${FAKE_CREATE_RC:-0}" ;;
+  *) echo "$*" >> "$STATE_DIR/forbidden"; exit 1 ;;
+esac
 SHIM
 chmod +x "$work/bin/kubectl"
 
-# timeout, because the regression this guards against is a hang: a delete that
-# waits on a watch it has no permission for never returns. Without a bound the
-# suite would hang instead of failing.
 run() {
-  timeout 20 env PATH="$work/bin:$PATH" \
-      SERVER_POD=server-0 SERVER_STATEFULSET=server MIN_RESTARTS=2 SIGNATURE="Read-only file system" \
-      "$@" bash "$work/recovery.sh" 2>&1
+  rm -rf "$work/state"; mkdir -p "$work/state"
+  local out rc=0
+  out="$(timeout 20 env PATH="$work/bin:$PATH" STATE_DIR="$work/state" \
+      SERVER_POD=server-0 SERVER_STATEFULSET=server SERVER_CONTAINER=server \
+      SIGNATURE="$(cat "$work/signature")" "$@" bash "$work/recovery.sh" 2>&1)" || rc=$?
+  [ "$rc" -eq 0 ] || fail "the job exited $rc: $out"
+  [ ! -e "$work/state/forbidden" ] || fail "the job did more than read and report: $(cat "$work/state/forbidden")"
+  printf '%s\n' "$out"
+  cat "$work/state/events" 2>/dev/null || true
 }
 
-# Output is captured before matching rather than piped into grep. `grep -q`
-# exits on its first match and closes the pipe, the script under test takes
-# SIGPIPE on its next write, and `set -o pipefail` then reports 141 for a
-# pipeline whose behaviour was correct — an assertion that fails on success.
-assert_deletes() {
-  local name="$1" out; shift
-  # || true so a timed-out run reaches the assertion below and reports why,
-  # rather than aborting the suite through set -e with no message.
-  out="$(run "$@")" || true
-  [[ "$out" == *__DELETE_CALLED__* ]] || fail "$name: expected the pod to be deleted"
+reports() {
+  local name="$1" event="$2" out; shift 2
+  out="$(run "$@")"
+  [[ "$out" == *"\"event\":\"$event\",\"pod\":\"server-0\""* ]] || fail "$name: expected $event: $out"
+  grep -q '"kind":"Event"' <<<"$out" || fail "$name: no Kubernetes event: $out"
+  python3 -c 'import json,sys; json.loads(sys.argv[1])' "$(grep '"kind":"Event"' <<<"$out")" \
+    || fail "$name: the event is not valid JSON"
   echo "  ok: $name"
 }
 
-assert_leaves_alone() {
+quiet() {
   local name="$1" out; shift
-  out="$(run "$@")" || true
-  [[ "$out" != *__DELETE_CALLED__* ]] || fail "$name: pod was deleted and must not have been"
+  out="$(run "$@")"
+  if [[ "$out" == *read_only_volume* || "$out" == *stale_revision* || "$out" == *'"kind":"Event"'* ]]; then
+    fail "$name: must report nothing: $out"
+  fi
   echo "  ok: $name"
 }
 
-# The one state this exists for. The shim hangs a delete that omits
-# --wait=false, so this case also fails if the actor ever reverts to a delete
-# that waits on a watch it cannot perform.
-assert_deletes "read-only volume, repeated restarts" \
-  FAKE_READY=false FAKE_RESTARTS=5 FAKE_LOGS="server.properties: Read-only file system"
+ro='server.properties: Read-only file system'
+for line in "$ro" \
+    "/opt/bedrock-entry.sh: line 12: server.properties: Read-only file system" \
+    "cp: cannot create regular file 'allowlist.json': Read-only file system" \
+    "open server.properties: read-only file system"; do
+  reports "read-only volume: $line" read_only_volume FAKE_READY=false FAKE_LOGS="$line"
+done
 
-# A healthy server must never be touched, which is the failure that would
-# matter most: a bug here takes down a working server every five minutes.
-assert_leaves_alone "healthy pod" FAKE_READY=true
+# Name tags and chat are the players' to choose and reach the server's log.
+for line in \
+    '[2026-01-01 00:00:00:000 INFO] [Scripting] MCMAP1 {"t":"cat","n":"Read-only file system"}' \
+    '[2026-01-01 00:00:00:000 INFO] [Scripting] MCMAP1 {"n":"x: Read-only file system' \
+    'MCMAP1 {"n":"cp: Read-only file system"}' \
+    'Read-only file system' \
+    'Alice, open: Read-only file system, Bob'; do
+  quiet "player text is not the volume: $line" FAKE_READY=false FAKE_LOGS="$line"
+done
 
-# Deletion cannot fix a corrupt world or a bad image. Recreating such a pod
-# forever would hide a crash loop that should stay visible.
-assert_leaves_alone "crash looping without the signature" \
-  FAKE_READY=false FAKE_RESTARTS=5 FAKE_LOGS="Exception: level.dat is corrupt"
+reports "superseded revision" stale_revision FAKE_READY=false FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
+reports "read-only outranks a superseded revision" read_only_volume \
+  FAKE_READY=false FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new FAKE_LOGS="$ro"
+reports "a refused event still logs the finding" read_only_volume FAKE_READY=false FAKE_LOGS="$ro" FAKE_CREATE_RC=1
 
-# The server downloads its binary on first boot; the chart allows ten minutes.
-# Deleting a pod that is merely slow turns a slow start into a loop.
-assert_leaves_alone "slow first start" \
-  FAKE_READY=false FAKE_RESTARTS=0 FAKE_LOGS="server.properties: Read-only file system"
-
-assert_leaves_alone "server pod absent" FAKE_EXISTS=no
-
-# The 2026-09-06 wedge. The StatefulSet has moved to a revision the pod is not
-# running and never will: the pod cannot start, so the controller will not
-# replace it, so that revision -- a revert that had already merged and synced
-# -- never arrives. Note the zero restarts and the absent signature: neither of
-# the branches above can see this, which is the whole reason this one exists.
-assert_deletes "wedged on a superseded revision" \
-  FAKE_READY=false FAKE_RESTARTS=0 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
-
-# The revision branch must not widen into "not ready means delete". A pod on
-# the revision the StatefulSet already wants is failing on the current spec,
-# and recreating it only reproduces the failure -- the recreate loop the
-# signature gate exists to prevent.
-assert_leaves_alone "not ready on the current revision" \
-  FAKE_READY=false FAKE_RESTARTS=0 FAKE_POD_REV=rev-current FAKE_UPDATE_REV=rev-current
-
-# A rollout in progress against a *working* pod is not a wedge. The pod is
-# serving on the old revision and the StatefulSet will replace it in its own
-# time; deleting it here would cut a live server over early, every five
-# minutes, for the length of any rollout.
-assert_leaves_alone "healthy pod mid-rollout" \
-  FAKE_READY=true FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
-
-# Neither revision readable -- an RBAC gap, or a kubectl that failed. Acting on
-# half an answer would delete a pod on no evidence at all.
-assert_leaves_alone "revisions unreadable" \
-  FAKE_READY=false FAKE_RESTARTS=0 FAKE_POD_REV= FAKE_UPDATE_REV=
+quiet "healthy pod" FAKE_READY=true FAKE_LOGS="$ro"
+quiet "healthy pod mid-rollout" FAKE_READY=true FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
+quiet "not ready on the current revision" FAKE_READY=false
+quiet "revisions unreadable" FAKE_READY=false FAKE_POD_REV= FAKE_UPDATE_REV=
+quiet "server pod absent" FAKE_EXISTS=no
 
 echo "PASS"
