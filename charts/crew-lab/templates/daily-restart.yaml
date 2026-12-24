@@ -1,0 +1,130 @@
+{{- if .Values.dailyRestart.enabled }}
+{{- $serverPod := printf "%s-minecraft-bedrock-0" .Release.Name }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "dailyRestart.name" . }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "dailyRestart.name" . }}
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: [{{ $serverPod | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    resourceNames: [{{ $serverPod | quote }}]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "dailyRestart.name" . }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "dailyRestart.name" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "dailyRestart.name" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "dailyRestart.name" . }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.dailyRestart.schedule | quote }}
+  startingDeadlineSeconds: {{ .Values.dailyRestart.startingDeadlineSeconds }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: {{ .Values.dailyRestart.ttlSecondsAfterFinished }}
+      activeDeadlineSeconds: {{ .Values.dailyRestart.timeoutSeconds }}
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "dailyRestart.name" . }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: daily-restart
+              image: {{ .Values.dailyRestart.image }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                {{- toYaml .Values.dailyRestart.resources | nindent 16 }}
+              env:
+                - name: SERVER_POD
+                  value: {{ $serverPod | quote }}
+                - name: SERVER_CONTAINER
+                  value: "{{ .Release.Name }}-minecraft-bedrock"
+                - name: NOTICE_SECONDS
+                  value: {{ .Values.dailyRestart.noticeSeconds | quote }}
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
+
+                  emit() { echo "{\"event\":\"$1\",\"detail\":\"${2:-}\"}"; }
+
+                  server_state() {
+                    timeout 10s kubectl get pod -n "$NS" "$SERVER_POD" \
+                      -o jsonpath="{.metadata.uid} {.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].restartCount}" 2>/dev/null || true
+                  }
+
+                  timeout 15s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- \
+                    send-command say "Daily lab restart in $NOTICE_SECONDS seconds" >/dev/null 2>&1 \
+                    || emit announce_failed "restart notice"
+                  sleep "$NOTICE_SECONDS"
+
+                  # An empty state would make any later reading look like a
+                  # restart, so without a baseline the server is left alone.
+                  before="$(server_state)"
+                  if [[ -z "$before" ]]; then
+                    emit failed "could not read the state of $SERVER_POD"
+                    exit 1
+                  fi
+
+                  # Stop over the console so the kubelet restarts the container
+                  # in place. Deleting the pod would move the world volume.
+                  if ! timeout 30s kubectl exec -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" -- send-command stop >/dev/null 2>&1; then
+                    emit failed "could not deliver stop to $SERVER_POD"
+                    exit 1
+                  fi
+
+                  # The pod UID is paired with the restart count so a recreated
+                  # pod (count reset to 0) still reads as restarted.
+                  restarted=""
+                  restart_deadline=$(( SECONDS + 120 ))
+                  while (( SECONDS < restart_deadline )); do
+                    now="$(server_state)"
+                    if [[ -n "$now" && "$now" != "$before" ]]; then
+                      restarted="yes"
+                      break
+                    fi
+                    sleep 3
+                  done
+                  if [[ -z "$restarted" ]]; then
+                    emit failed "stop was delivered but $SERVER_POD never restarted"
+                    exit 1
+                  fi
+                  emit restarted "restarted in place"
+{{- end }}
