@@ -52,9 +52,9 @@ crew = [d for d in docs if d.get("kind") == "Deployment"
         and d["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "crew"]
 (init,) = pod["initContainers"]
 (main,) = pod["containers"]
-# labRebuild.imageTag pins the job to a newer crew than the units for the
-# courses.sh error count; the plans it writes match the units' release.
-assert init["image"] == "ghcr.io/jdwillmsen/minecraft-crew:1.93.2", init["image"]
+# The job runs the units' own release, so the plans match what they run.
+assert {init["image"]} == {d["spec"]["template"]["spec"]["containers"][0]["image"]
+                           for d in crew if d["metadata"]["name"] != "crew-23"}, init["image"]
 assert init["command"][:3] == ["/labcourses", "-o", "/work"] and init["command"][3:] == ["grounds", "courses", "trees", "works"], init["command"]
 
 env = {e["name"]: e["value"] for e in main["env"]}

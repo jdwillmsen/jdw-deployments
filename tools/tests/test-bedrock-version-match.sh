@@ -32,7 +32,10 @@ import functools, re, sys, time, urllib.request, yaml
 # proving grounds. Add a line when a new version has been tried there.
 SERVER_PROTOCOL = {"1.26.60.6": 2225, "1.26.71.1": 2259}
 # Image name to release tag prefix.
-CLIENTS = {"minecraft-server-agent": "agent-v", "minecraft-crew": "crew-v", "minecraft-afk-bot": "afkbot-v"}
+CLIENTS = {"minecraft-server-agent": "agent-v", "minecraft-crew": "crew-v", "minecraft-crew-raknet": "crew-raknet-v",
+           "minecraft-afk-bot": "afkbot-v"}
+# An image built with a library other than go.mod's names it in this file.
+PINS = {"minecraft-crew-raknet": "minecraft/crew/raknet/pins"}
 
 
 @functools.lru_cache(None)
@@ -48,10 +51,10 @@ def fetch(path):
 
 
 def client_protocol(name, tag):
-    mod = fetch(f"jdwillmsen/gameops/{CLIENTS[name]}{tag}/go.mod")
+    mod = fetch(f"jdwillmsen/gameops/{CLIENTS[name]}{tag}/{PINS.get(name, 'go.mod')}")
     if re.search(r"gophertunnel.*=>", mod):
         raise SystemExit(f"FAIL: {name} {tag} replaces gophertunnel, so its protocol cannot be read from upstream")
-    lib = re.search(r"sandertv/gophertunnel (v\S+)", mod)[1]
+    lib = re.search(r"sandertv/gophertunnel[ @](v\S+)", mod)[1]
     info = fetch(f"sandertv/gophertunnel/{lib}/minecraft/protocol/info.go")
     return int(re.search(r"CurrentProtocol\s*=\s*(\d+)", info)[1])
 

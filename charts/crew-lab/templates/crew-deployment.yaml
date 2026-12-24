@@ -64,7 +64,7 @@ spec:
       {{- end }}
       containers:
         - name: crew
-          image: "{{ $.Values.crew.image.repository }}:{{ $unit.imageTag | default $.Values.crew.image.tag }}"
+          image: "{{ if $unit.server }}{{ $.Values.crew.image.serverRepository }}{{ else }}{{ $.Values.crew.image.repository }}{{ end }}:{{ $unit.imageTag | default $.Values.crew.image.tag }}"
           imagePullPolicy: {{ $.Values.crew.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -121,6 +121,10 @@ spec:
             {{- /* An idle unit is a stand-in for an FWB AFK bot: crew refuses
             every worker setting below in idle mode, so none is rendered. */}}
             {{- $lab := include "crew.labRole" $unit }}
+            {{- if include "crew.onLab" $unit }}
+            - name: HOME_POS
+              value: {{ include "crew.homePos" (dict "unit" $unit "crew" $.Values.crew) | quote }}
+            {{- end }}
             {{- if $unit.workPlan }}
             {{- /* Standing work given outright, for a unit that is not in the
             lab's yards. */}}

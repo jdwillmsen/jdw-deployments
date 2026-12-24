@@ -497,7 +497,6 @@ crew:
     # left. No camera, as on FWB, so its memory reads as an FWB bot's would.
     - id: crew-27
       name: Amber
-      imageTag: "1.93.4"
       sharedVolume: true
       camera: false
       idle:
@@ -524,10 +523,20 @@ crew:
   # rather than templated-default; Sprig's `default` coerces 0 back to 1.
   replicas: 1
 
+  # The lab is held on Bedrock 1.26.60, so its units run crew built for that
+  # protocol. A unit with `server` joins another server, whose protocol is not
+  # the lab's, and takes `serverRepository` with its own `imageTag`.
   image:
-    repository: ghcr.io/jdwillmsen/minecraft-crew
-    tag: "1.79.0"
+    repository: ghcr.io/jdwillmsen/minecraft-crew-raknet
+    tag: "1.0.0"
+    serverRepository: ghcr.io/jdwillmsen/minecraft-crew
     pullPolicy: IfNotPresent
+
+  # HOME_POS for a lab unit with no work yard: the hub spawn, where it joins
+  # and respawns, so giving it a home moves nothing and `return_home` works. A
+  # miner, chopper, hauler or shaft unit's home is its yard, and a mender's is
+  # the arena floor under `menderHome`. A unit's own `homePos` ("x,y,z") wins.
+  homePos: "0,64,-400"
 
   # Lab only: skip Microsoft sign-in. The lab server runs offline, so a signed
   # in unit could not join it anyway.
@@ -854,13 +863,11 @@ crew:
 # 'http://presence-stub:8090/stub/actors/<unit id>?state=parked'`.
 presenceStub:
   enabled: true
-  imageTag: "1.93.4"
   port: 8090
   default: present
 
 labRebuild:
   enabled: false
-  imageTag: "1.93.2"
 
   # Fields to rebuild, in order. Each replaces everything in its box.
   fields:

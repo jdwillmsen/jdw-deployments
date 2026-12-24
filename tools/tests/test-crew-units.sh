@@ -130,6 +130,14 @@ def senv(dep):
     c = dep["spec"]["template"]["spec"]["containers"][0]
     return {e["name"]: e.get("value") for e in c["env"]}
 
+# Every lab unit has a home: a work yard's is where the pack puts the unit, a
+# mender's the arena floor, and everyone else's the hub spawn it joins at.
+homes = {uid: senv(deps[uid])["HOME_POS"] for uid in deps}
+assert homes["crew-01"] == "305,64,-494" and homes["crew-07"] == "337,64,-462", homes
+assert homes["crew-18"] == homes["crew-22"] == "0,64,-400", homes
+assert homes["crew-21"] == "-300,64,-758", homes
+assert len({homes[u] for u in deps if u not in squads | lab_units}) == 17, "one yard, one home"
+
 for uid, name in idle.items():
     e = senv(all_deps[uid])
     assert e["CREW_MODE"] == "idle" and e["MC_USERNAME"] == name, (uid, e)
@@ -165,13 +173,14 @@ for uid, name in other.items():
     g = plan[4]["area"]
     assert all(g["max"][k] - g["min"][k] < 64 for k in "xyz"), "grove span"
     assert e["KIT_CHEST"] == "114,69,331" and e["KIT_GEAR"] == "true" and e["RECOVER_DROPS"] == "true", e
-    # Newer than the lab tag, so only this unit runs it.
+    # Its server's protocol is not the lab's, so it keeps the plain image.
     img = dep["spec"]["template"]["spec"]["containers"][0]["image"]
-    assert img.endswith(":1.91.0"), img
-    for oid, od in all_deps.items():
-        # An idle unit pins the first release with idle mode.
-        if oid != uid and oid not in idle and "crew" in od["spec"]["template"]["spec"]["containers"][0]["image"]:
-            assert od["spec"]["template"]["spec"]["containers"][0]["image"].endswith(":1.79.0"), oid
+    assert img == "ghcr.io/jdwillmsen/minecraft-crew:1.91.0", img
+    # Every lab unit, the idle one included, runs the one lab image.
+    lab_images = {od["spec"]["template"]["spec"]["containers"][0]["image"]
+                  for oid, od in all_deps.items() if oid != uid}
+    assert len(lab_images) == 1, lab_images
+    assert lab_images.pop().startswith("ghcr.io/jdwillmsen/minecraft-crew-raknet:"), "lab image"
     # The lab's unit-kit pack, rebuild job and gate must not name it: they
     # would restart the lab or skip a real player. crew-control's roster lists
     # it once it runs, so that one is expected.

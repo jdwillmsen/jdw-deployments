@@ -114,6 +114,25 @@ teleports out of: the pack would send the mender back every two seconds.
 {{- printf "%d %d %d" $dx (int64 $h.y) (int64 $h.z) -}}
 {{- end -}}
 
+{{/*
+A lab unit's HOME_POS as "x,y,z". A work yard's home is where the unit-kit
+pack puts the unit, so the two never walk against each other. A mender stands
+on the arena floor, two below the height the pack drops it from.
+*/}}
+{{- define "crew.homePos" -}}
+{{- if .unit.homePos -}}
+{{- .unit.homePos -}}
+{{- else if has .unit.role (list "miner" "chopper" "hauler" "shaft") -}}
+{{- $p := include "crew.plot" (dict "id" .unit.id "yards" .crew.yards) | fromJson -}}
+{{- printf "%d,64,%d" (add (int64 $p.x) 5) (add (int64 $p.z) 6) -}}
+{{- else if eq (.unit.role | default "") "mender" -}}
+{{- $h := .unit.home | default .crew.menderHome -}}
+{{- printf "%d,%d,%d" (int64 $h.x) (sub (int64 $h.y) 2) (int64 $h.z) -}}
+{{- else -}}
+{{- .crew.homePos -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "versionCheck.name" -}}
 {{ .Release.Name }}-version-check
 {{- end -}}
