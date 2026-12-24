@@ -62,11 +62,39 @@ for d in yaml.safe_load_all(open(work + "/on.yaml")):
         c = d["spec"]["jobTemplate"]["spec"]["template"]["spec"]["initContainers"][0]
         open(work + "/image", "w").write(c["image"])
         open(work + "/minbytes", "w").write([e["value"] for e in c["env"] if e["name"] == "MIN_BYTES"][0])
+        env = {e["name"]: e.get("value") for e in c["env"]}
+        open(work + "/bwlimit", "w").write(env.get("RCLONE_BWLIMIT") or "")
+        p = d["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+        open(work + "/publish.sh", "w").write(p["args"][0].replace("/var/run/secrets/kubernetes.io/serviceaccount", work).replace("/result/", work + "/publish/"))
 PY
 [ -s "$work/backup-offsite.sh" ] || fail "the chart does not ship the off-site script"
 cmp -s "$work/backup-offsite.sh" "$chart/scripts/backup-offsite.sh" || fail "the shipped ConfigMap differs from scripts/backup-offsite.sh"
 chmod +x "$work/backup-offsite.sh"
 IMG="$(cat "$work/image")"
+
+check "the upload is capped by default" "$(cat "$work/bwlimit")" 2M
+if render --set backup.offsite.enabled=true --set-string backup.offsite.bandwidthLimit=fast >/dev/null 2>&1; then
+  fail "a bandwidth limit that is not a rate was accepted"
+fi
+echo "ok: a bandwidth limit that is not a rate is refused"
+
+# The publish step, with a kubectl that cannot read the ConfigMap: a run with no
+# new freshness line must not write over the one already published.
+mkdir -p "$work/publish" "$work/kube"
+echo jdwillmsen-prd > "$work/namespace"
+cat > "$work/kube/kubectl" <<SH
+#!/bin/sh
+echo "\$1" >> "$work/kubectl.log"
+[ "\$1" != get ]
+SH
+chmod +x "$work/kube/kubectl"
+echo 'offsite_remote_used_bytes{remote="drive"} 1' > "$work/publish/world.gauges"
+: > "$work/publish/failed"
+: > "$work/kubectl.log"
+rc_publish=0
+PATH="$work/kube:$PATH" METRICS_CM=m bash "$work/publish.sh" >"$work/last.log" 2>&1 || rc_publish=$?
+check "a failed read of the published metrics fails the run" "$([ "$rc_publish" != 0 ] && echo yes || echo no)" yes
+check "and writes nothing over them" "$(grep -c '^patch$' "$work/kubectl.log" || :)" 0
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "SKIP: docker is not available, so the copy logic was not run"
@@ -104,10 +132,13 @@ chmod +x "$work/shim/rclone"
 
 SRC="$work/data/backup"
 mkdir -p "$SRC" "$work/data/drive" "$work/data/result"
+# A real gzip stream of about $2 bytes; $3 is the chunk count its meta records,
+# empty for an archive that was not counted.
 archive() {
-  head -c "$2" /dev/zero | tr '\0' 'x' > "$SRC/fwb-$1.tar.gz"
-  printf 'quiesced=1\nchunks=100\n' > "$SRC/fwb-$1.tar.gz.meta"
+  head -c "$2" /dev/urandom | gzip -n1 > "$SRC/fwb-$1.tar.gz"
+  { echo quiesced=1; [ -z "${3-100}" ] || echo "chunks=${3-100}"; echo lost=0; } > "$SRC/fwb-$1.tar.gz.meta"
 }
+bytes() { stat -c %s "$1"; }
 for s in 20261128T040059Z 20261129T040059Z 20261130T040059Z; do archive "$s" 2000000; done
 # Things on the claim that are not archives: a partial, a staging directory
 # and a manual archive, none of which may travel.
@@ -124,7 +155,7 @@ run() {
     -e RCLONE_CONFIG=/w/rclone.conf -e RESULT_DIR=/w/data/result \
     -e SRC=/w/data/backup -e DEST=offsite-drive-crypt:world \
     -e DRIVE_RAW=offsite-drive:jdwlabs-offsite -e DRIVE_ROOT=offsite-drive: \
-    -e KEEP=2 -e DRIVE_BUDGET_BYTES="${BUDGET:-100000000}" \
+    -e KEEP=2 -e REGRESS_PCT=2 -e ACK_DIR=/w/data/ack -e DRIVE_BUDGET_BYTES="${BUDGET:-100000000}" \
     -e DRIVE_MIN_FREE_BYTES="${MIN_FREE:-1000}" -e MIN_BYTES="$(cat "$work/minbytes")" \
     -e MAX_AGE_SECONDS=129600 -e BACKUP_JOB=minecraft-fwb-prd-backup-offsite \
     "$IMG" /w/backup-offsite.sh > "$work/last.log" 2>&1
@@ -142,7 +173,8 @@ check "freshness is the newest archive's stamp" \
   "$(grep '^backup_last_success_timestamp_seconds' "$work/data/result/world.prom" | sed 's/.* //')" \
   "$(epoch '2026-11-30 04:00:59')"
 check "the artifact bytes are the archive's" \
-  "$(grep '^backup_last_artifact_bytes' "$work/data/result/world.prom" | sed 's/.* //')" 2000000
+  "$(grep '^backup_last_artifact_bytes' "$work/data/result/world.prom" | sed 's/.* //')" \
+  "$(bytes "$SRC/fwb-20261130T040059Z.tar.gz")"
 check "the guard's gauges are reported" "$(grep -c '^offsite_remote_\(used\|free\)_bytes{remote="drive"} [0-9]' "$work/data/result/world.gauges")" 2
 
 run
@@ -194,4 +226,67 @@ archive 20261129T040059Z 2000000
 run
 check "an older source keeps the newer off-site copies" "$(rc lsf offsite-drive-crypt:world | grep -c '^fwb-2026120[12]T040059Z.tar.gz$')" 2
 check "an older source expires nothing" "$(grep -c 'expired' "$work/last.log" || :)" 0
+# Each case below starts from two good archives off-site and nothing else.
+fresh() {
+  rm -rf "$SRC"/fwb-* "$work/data/drive"/* "$work/data/ack"/*
+  archive 20261210T040059Z 2000000
+  archive 20261211T040059Z 2000000
+  run
+}
+off_bytes() { rc lsf offsite-drive-crypt:world --format s --include "fwb-$1.tar.gz"; }
+have() { rc lsf offsite-drive-crypt:world --include "fwb-$1.tar.gz" | wc -l | tr -d ' '; }
+mkdir -p "$work/data/ack"
+
+# A damaged local archive must never cost the good copy of the same name.
+for damage in 500000:"below the size floor" 1500000:"smaller than the copy off-site"; do
+  fresh
+  good="$(off_bytes 20261211T040059Z)"
+  truncate -s "${damage%%:*}" "$SRC/fwb-20261211T040059Z.tar.gz"
+  run
+  check "an archive ${damage#*:} does not overwrite the good copy" "$(off_bytes 20261211T040059Z)" "$good"
+  check "an archive ${damage#*:} is a failure" "$([ "$(failed)" -gt 0 ] && echo yes || echo no)" yes
+  check "an archive ${damage#*:} publishes no freshness" "$([ -e "$work/data/result/world.prom" ] && echo yes || echo no)" no
+done
+fresh
+good="$(off_bytes 20261211T040059Z)"
+head -c 2500000 /dev/urandom > "$SRC/fwb-20261211T040059Z.tar.gz"
+run
+check "a larger file that is not a gzip stream does not overwrite the good copy" "$(off_bytes 20261211T040059Z)" "$good"
+fresh
+archive 20261212T040059Z 2000000
+truncate -s 1500000 "$SRC/fwb-20261212T040059Z.tar.gz"
+run
+check "a truncated new archive is not uploaded" "$(have 20261212T040059Z)" 0
+check "a truncated new archive expires nothing" "$(have 20261210T040059Z)" 1
+
+# Two nights of a gutted world must not push out the last good one.
+fresh
+archive 20261212T040059Z 2000000 10
+run
+archive 20261213T040059Z 2000000 10
+run
+check "the last good worlds survive two gutted nights" "$(have 20261210T040059Z)$(have 20261211T040059Z)" 11
+check "a held expiry is a failure" "$(grep -c 'expiry held' "$work/data/result/failed" || :)" 1
+check "a held expiry still publishes freshness for what did land" "$([ -e "$work/data/result/world.prom" ] && echo yes || echo no)" yes
+# An acknowledged baseline is how an intended shrink releases the hold, as it
+# does for the archives on the claim.
+echo 20261212T040059Z > "$work/data/ack/baseline"
+run
+check "an acknowledged baseline releases the hold" "$(remote | wc -w | tr -d ' ')" 4
+check "the released run records no failure" "$(failed)" 0
+for case in ":an uncounted world" "97:a world 3% down"; do
+  fresh
+  archive 20261212T040059Z 2000000 "${case%%:*}"
+  run
+  check "${case#*:} expires nothing" "$(have 20261210T040059Z)" 1
+done
+fresh
+archive 20261212T040059Z 2000000 98
+run
+check "a world within the retention margin still expires" "$(have 20261210T040059Z)$(failed)" 00
+fresh
+archive 20261212T040059Z 2000000
+sed -i 's/^lost=0$/lost=5/' "$SRC/fwb-20261212T040059Z.tar.gz.meta"
+run
+check "a world with chunks in the loss ledger expires nothing" "$(have 20261210T040059Z)" 1
 echo "all backup-offsite checks passed"
