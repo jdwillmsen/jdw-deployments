@@ -766,7 +766,7 @@ minecraft-bedrock:
           mountPath: /data
 
     - name: install-lab-packs
-      image: "ghcr.io/jdwillmsen/lab-packs:1.7.0"
+      image: "ghcr.io/jdwillmsen/lab-packs:1.7.2"
       imagePullPolicy: IfNotPresent
       args:
         - /data/worlds/proving-grounds
