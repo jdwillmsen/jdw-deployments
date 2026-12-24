@@ -482,6 +482,7 @@ takes effect about a minute or two after the sync, with no restart.
   the console shows it as unreachable, and it is not marked as stopped. It still
   counts toward crew-control's cap of 26 units.
 - A unit taken out of the file fails its unfinished work.
+- A unit taken out of the file is retired after about 60 s. Declaring the same id and name again within 24 h undoes it; after that, or under another name, the unit is left out and `registry_invalid` says so. Give a replacement a new id and name. A rollback more than 24 h later does not bring a dropped unit back.
 - `CREW_UNITS` is still rendered for one release, without stopped units, and is
   used only if the file is refused at start. While it is rendered, adding,
   removing, renaming or stopping a unit changes crew-control's pod and restarts
