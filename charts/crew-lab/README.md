@@ -479,7 +479,8 @@ takes effect about a minute or two after the sync, with no restart.
 - A file with any fault is refused whole and the last good one kept.
   crew-control logs `registry_invalid` and `crew_registry_valid` reads 0.
 - A unit with `replicas: 0` stays listed. The registry has no stopped state, so
-  the console shows it as unreachable, and it is not marked as stopped.
+  the console shows it as unreachable, and it is not marked as stopped. It still
+  counts toward crew-control's cap of 26 units.
 - A unit taken out of the file fails its unfinished work.
 - `CREW_UNITS` is still rendered for one release, without stopped units, and is
   used only if the file is refused at start. While it is rendered, adding,
