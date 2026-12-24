@@ -80,7 +80,7 @@ open(sys.argv[2], "w").write(libs.pop())
 restart = by("CronJob", "minecraft-fwb-scheduled-restart")["spec"]["jobTemplate"]["spec"]
 env = {e["name"]: e.get("value") for e in restart["template"]["spec"]["containers"][0]["env"]}
 assert int(env["HOLD_WAIT_SECONDS"]) == 600, env
-assert int(env["HOLD_WAIT_SECONDS"]) + 2 * int(env["HOLD_STOP_WAIT_SECONDS"]) + 930 < restart["activeDeadlineSeconds"], (env, restart["activeDeadlineSeconds"])
+assert int(env["HOLD_WAIT_SECONDS"]) + 2 * int(env["HOLD_STOP_WAIT_SECONDS"]) + 1110 < restart["activeDeadlineSeconds"], (env, restart["activeDeadlineSeconds"])
 
 # The escape hatch must stay free to act on a hold nobody will resume.
 wedge = by("CronJob", "minecraft-fwb-hold-wedge-watchdog")["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]

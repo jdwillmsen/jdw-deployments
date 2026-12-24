@@ -336,7 +336,10 @@ spec:
 
                   for attempt in 1 2; do
                     state=1
-                    listen_deadline=$(( SECONDS + 60 ))
+                    # The image's entrypoint waits up to 118s for the old
+                    # sockets to leave the port before it starts the server,
+                    # so a shorter window would stop a server still booting.
+                    listen_deadline=$(( SECONDS + 150 ))
                     while (( SECONDS < listen_deadline )); do
                       signal_state && { state=0; break; } || state=$?
                       sleep 4

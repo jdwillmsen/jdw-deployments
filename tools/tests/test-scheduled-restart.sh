@@ -55,13 +55,13 @@ found="$(grep -c '^ *sleep 3$' "$work/restart.sh" || true)"
 [ "$found" = "2" ] || fail "expected two 3s restart poll sleeps to shorten, found $found"
 sed -i 's/^\( *\)sleep 3$/\1sleep 0.2/' "$work/restart.sh"
 
-# The signaling-port wait added for the NetherNet bind race: a 60s listen
+# The signaling-port wait added for the NetherNet bind race: a 150s listen
 # window polled every 4s, and a 90s wait for TIME_WAIT sockets polled every 10s.
-for lit in 'SECONDS + 60' 'SECONDS + 90'; do
+for lit in 'SECONDS + 150' 'SECONDS + 90'; do
   found="$(grep -c "$lit" "$work/restart.sh" || true)"
   [ "$found" = "1" ] || fail "expected one '$lit' deadline to shorten, found $found"
 done
-sed -i 's/SECONDS + 60/SECONDS + 2/; s/SECONDS + 90/SECONDS + 2/' "$work/restart.sh"
+sed -i 's/SECONDS + 150/SECONDS + 2/; s/SECONDS + 90/SECONDS + 2/' "$work/restart.sh"
 for lit in 4 10; do
   found="$(grep -c "^ *sleep $lit\$" "$work/restart.sh" || true)"
   [ "$found" = "1" ] || fail "expected one ${lit}s sleep to shorten, found $found"
