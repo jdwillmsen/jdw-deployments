@@ -118,6 +118,10 @@ teleports out of: the pack would send the mender back every two seconds.
 {{ .Release.Name }}-version-check
 {{- end -}}
 
+{{- define "dailyRestart.name" -}}
+{{ .Release.Name }}-daily-restart
+{{- end -}}
+
 {{- define "versionCheck.candidatePod" -}}
 {{ .Release.Name }}-version-check-candidate
 {{- end -}}

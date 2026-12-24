@@ -935,6 +935,29 @@ versionCheck:
   # Long enough for an overnight failure's log to still be there in the morning.
   ttlSecondsAfterFinished: 21600
 
+# Restarts the lab in place once a day. The crew's RakNet library stops
+# acknowledging packets once a connection's 24-bit packet counter wraps, after
+# about 34 to 53 hours at the crew's traffic, and the server then buffers until
+# it is killed for memory. A daily restart ends every connection well before
+# that. Remove it when the library handles the wrap.
+dailyRestart:
+  enabled: true
+  # UTC, ahead of the 08:15 rebuild. Players online are fine (the lab is
+  # disposable) and get a notice; the units reconnect on their own.
+  schedule: "45 7 * * *"
+  startingDeadlineSeconds: 1200
+  noticeSeconds: 30
+  image: alpine/k8s:1.37.2
+  timeoutSeconds: 300
+  ttlSecondsAfterFinished: 172800
+  resources:
+    requests:
+      memory: 32Mi
+      cpu: 10m
+    limits:
+      memory: 128Mi
+      cpu: 100m
+
 # The way in for retail clients: signaling on TCP and gameplay on UDP.
 # LAN players dial the node address and signalingNodePort
 # (192.168.1.163:31137); remote players dial mc.jdwlabs.com:19133. The signaling nodePort differs from the server port
