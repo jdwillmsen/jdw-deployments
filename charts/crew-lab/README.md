@@ -99,11 +99,12 @@ Deployment makes a new one. A unit that has resolved a name once never does
 this. It logs `dns_evict` first, and `dns_evict_held` if it already did so in
 the last hour (recorded in `/data/dns-eviction-<unit>`).
 
-The evicted pod stays listed as `Evicted`. The next change to that unit's
-Deployment removes it with its old ReplicaSet (`revisionHistoryLimit: 0`), or
-delete it by name:
+The evicted pod stays listed, as `Completed` because crew exits cleanly when
+told to stop, and `kubectl logs` can no longer read it; its `dns_evict` line is
+in Loki. The next change to that unit's Deployment removes it with its old
+ReplicaSet (`revisionHistoryLimit: 0`), or delete it by name:
 
-    kubectl -n jdwillmsen-prd get pods -l app=crew-07 --field-selector status.phase=Failed
+    kubectl -n jdwillmsen-prd get pods -l app=crew-07
 
 ## Squads
 
