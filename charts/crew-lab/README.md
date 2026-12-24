@@ -220,8 +220,12 @@ change it restarts the lab server (see Kit rollouts).
 - If the fetch fails the camera stays on flat colours and retries after 5 to 10
   minutes; nothing else is affected. GitHub limits anonymous API calls to 60 an
   hour per address, which a single shared build stays far inside.
-- The image tag in `values.yaml` must be a published `minecraft-crew` release.
-  A tag that does not exist leaves the pods in `ImagePullBackOff`.
+- Lab units run `minecraft-crew-raknet`, crew built for the Bedrock version the
+  lab is held on; its versions do not line up with `minecraft-crew`'s. The tag
+  in `values.yaml` must be a published release of it. A tag that does not exist
+  leaves the pods in `ImagePullBackOff`.
+- Every lab unit that is not idle has a `HOME_POS` (`crew.homePos` and the
+  chart's `crew.homePos` helper), which `return_home` needs.
 
 ## Kits
 
