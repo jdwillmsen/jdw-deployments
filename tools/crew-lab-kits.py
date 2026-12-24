@@ -315,7 +315,10 @@ def files():
         for tier in list(TIERS):
             out[f"structures/kit_{role}_t{tier}.mcstructure"] = kit_structure(role, tier)
             # The tag keeps a crew unit's own top-up (equip.mcfunction) off the kit.
+            # The hold keeps a squad warrior's gear check off the pieces until
+            # they are worn; it only ever lengthens one already in force.
             out[f"functions/kits/{role}/t{tier}.mcfunction"] = (
+                "scoreboard players set @s[scores={kitwait=..3}] kitwait 4\n"
                 f"structure load kit_{role}_t{tier} ~ ~ ~ 0_degrees none true false\n"
                 f"scriptevent kits:arrange {TIERS[tier]['name']} {ROLES[role]['title']}\n"
                 "tag @s add kitted\n").encode()
@@ -383,6 +386,14 @@ player `kitted`, which stops a crew unit's own iron or diamond top-up from
 replacing the kit. Mobs spawn persistent and tagged `kit_mob` and
 `kit_t<n>`; tier 4 and up are named. Gear a kit mob drops is deleted, so the
 arena is not a netherite farm.
+
+A lab squad warrior has its gear checked every 2 s. A kit function holds that
+check off for about 8 s, long enough to be worn. After that a netherite kit
+(t5 or t6) stays, whatever the role, and a lower tier is replaced by the
+warrior's own Legendary kit. Neither the arena director nor a duel puts the
+squad kit back itself: a duel's lower-tier kits are replaced this way once its
+hold ends, and another role's netherite stays until the next run hands out kits
+or the warrior loses the chestplate.
 
 ## Tiers
 

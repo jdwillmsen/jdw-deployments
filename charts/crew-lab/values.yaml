@@ -178,7 +178,7 @@ minecraft-bedrock:
       # players, so unitKitGate holds the sync until none are online.
       env:
         - name: UNIT_KIT_REV
-          value: "98a106c7720c"
+          value: "d409f42adc7c"
       command:
         - sh
         - -ec
