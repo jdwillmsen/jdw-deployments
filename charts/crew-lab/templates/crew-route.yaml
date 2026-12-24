@@ -98,6 +98,15 @@ spec:
         - path:
             type: Exact
             value: /v1/heatmap
+        # An operator's own saved theme; crew-control asks for sign-in.
+        - path:
+            type: Exact
+            value: /v1/appearance
+          method: GET
+        - path:
+            type: Exact
+            value: /v1/appearance
+          method: POST
         - path:
             type: PathPrefix
             value: /static
