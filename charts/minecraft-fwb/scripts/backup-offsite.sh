@@ -10,7 +10,7 @@ set -eu
 : "${DRIVE_RAW:?}" "${DRIVE_ROOT:?}" "${KEEP:?}"
 : "${DRIVE_BUDGET_BYTES:?}" "${DRIVE_MIN_FREE_BYTES:?}"
 : "${MIN_BYTES:?}" "${MAX_AGE_SECONDS:?}" "${BACKUP_JOB:?}"
-: "${REGRESS_PCT:?}" "${ACK_DIR:?}"
+: "${REGRESS_PCT:?}" "${ACK_DIR:?}" "${DRIVE_WORLD_BUDGET_BYTES:?}"
 
 mkdir -p "$RESULT_DIR"
 : > "$RESULT_DIR/failed"
@@ -23,7 +23,7 @@ num() {
   case "$1" in ''|*[!0-9]*) return 1 ;; esac
 }
 
-for v in "$KEEP" "$DRIVE_BUDGET_BYTES" "$DRIVE_MIN_FREE_BYTES" "$MIN_BYTES" "$MAX_AGE_SECONDS" "$REGRESS_PCT"; do
+for v in "$KEEP" "$DRIVE_BUDGET_BYTES" "$DRIVE_MIN_FREE_BYTES" "$MIN_BYTES" "$MAX_AGE_SECONDS" "$REGRESS_PCT" "$DRIVE_WORLD_BUDGET_BYTES"; do
   num "$v" || { fail "setting '$v' is not a number"; exit 0; }
 done
 [ "$KEEP" -ge 1 ] || { fail "KEEP must be at least 1"; exit 0; }
@@ -79,13 +79,20 @@ stamp_epoch() {
   date -u -D '%Y%m%dT%H%M%SZ' -d "$s" +%s
 }
 
+# The bytes a file takes in Drive: crypt adds a 32-byte header and 16 bytes per
+# 64 KiB block, and the budgets and reserve are Drive's bytes.
+encrypted() { echo $(($1 + 32 + ($1 + 65535) / 65536 * 16)); }
+
 # The budget covers the whole Drive folder, which the database dumps share, so
-# it is the folder's size that is read, not this job's own subfolder.
+# it is the folder's size that is read. World copies also have a share of it,
+# and what is left over is the dumps': held copies must never take that, here
+# or out of the account's free space.
 drive_guard() {
   need="$1"
   used="$(used_bytes "$DRIVE_RAW")" || used=""
   free="$(rclone about "$DRIVE_ROOT" --json | json_num free)" || free=""
-  if ! num "$used" || ! num "$free"; then
+  world="$(used_bytes "$DEST")" || world=""
+  if ! num "$used" || ! num "$free" || ! num "$world"; then
     fail "drive: cannot read folder size ('$used') or free space ('$free'); refusing to upload"
     return 1
   fi
@@ -97,8 +104,15 @@ drive_guard() {
     fail "drive: $used used + $need to add exceeds the $DRIVE_BUDGET_BYTES byte budget"
     return 1
   fi
-  if [ $((free - need)) -lt "$DRIVE_MIN_FREE_BYTES" ]; then
-    fail "drive: $free free minus $need to add leaves less than $DRIVE_MIN_FREE_BYTES"
+  if [ $((world + need)) -gt "$DRIVE_WORLD_BUDGET_BYTES" ]; then
+    fail "drive: world copies use $world, and $need more exceeds their $DRIVE_WORLD_BUDGET_BYTES byte share"
+    return 1
+  fi
+  dumps_to_come=$((DRIVE_BUDGET_BYTES - DRIVE_WORLD_BUDGET_BYTES - (used - world)))
+  [ "$dumps_to_come" -gt 0 ] || dumps_to_come=0
+  reserve=$((DRIVE_MIN_FREE_BYTES + dumps_to_come))
+  if [ $((free - need)) -lt "$reserve" ]; then
+    fail "drive: $free free minus $need to add leaves less than $reserve"
     return 1
   fi
 }
@@ -107,12 +121,9 @@ meta_num() {
   printf '%s\n' "$1" | sed -n "s/^$2=\([0-9]*\)$/\1/p" | head -n 1
 }
 
-# Says why the older copies must be kept, or nothing. Size cannot tell a whole
-# world from a gutted one, so this reads what the backup recorded in each .meta,
-# and holds on the same signs the retention of the archives on the claim does.
-expiry_hold() {
-  newest_meta="$1.meta"
-  metas="$2"
+# Prints "<chunks> <archive>" for every off-site archive that has a count and is
+# not older than an acknowledged baseline, which is a world meant to shrink.
+held_counts() {
   base=""
   if [ -f "$ACK_DIR/baseline" ]; then
     base="$(tr -d ' \n' < "$ACK_DIR/baseline")"
@@ -121,32 +132,81 @@ expiry_hold() {
       *) base="" ;;
     esac
   fi
-  max=0
-  newest=""
-  lost=""
-  for m in $metas; do
+  for m in $1; do
     st="${m#fwb-}"
     st="${st%%.*}"
-    # Older than an acknowledged baseline is a world that was meant to shrink.
     if [ -n "$base" ] && [ "$st" != "$base" ] \
       && [ "$(printf '%s\n%s\n' "$st" "$base" | sort | head -n 1)" = "$st" ]; then
       continue
     fi
-    text="$(rclone cat "$DEST/$m")" || { echo "cannot read $m"; return 0; }
+    text="$(rclone cat "$DEST/$m")" || return 1
     c="$(meta_num "$text" chunks)"
-    if [ -n "$c" ] && [ "$c" -gt "$max" ]; then max="$c"; fi
-    if [ "$m" = "$newest_meta" ]; then
-      newest="$c"
-      lost="$(meta_num "$text" lost)"
-    fi
+    [ -z "$c" ] || echo "$c ${m%.meta}"
   done
+}
+
+# Says why the older copies must be kept, or nothing. Size cannot tell a whole
+# world from a gutted one, so this reads what the backup recorded in the newest
+# archive's .meta against held_counts, and holds on the same signs the retention
+# of the archives on the claim does.
+expiry_hold() {
+  newest="$(meta_num "$2" chunks)"
+  lost="$(meta_num "$2" lost)"
+  max="$(printf '%s\n' "$3" | sed 's/ .*//' | sort -n | tail -n 1)"
   if [ -z "$newest" ]; then
     echo "$1 has no chunk count"
-  elif [ $((newest * 100)) -lt $((max * (100 - REGRESS_PCT))) ]; then
+  elif [ $((newest * 100)) -lt $((${max:-0} * (100 - REGRESS_PCT))) ]; then
     echo "$1 holds $newest chunks against $max off-site"
   elif [ -n "$lost" ] && [ "$lost" != 0 ]; then
     echo "$1 was taken with $lost chunks in the loss ledger"
   fi
+}
+
+# Frees room before an upload the budgets would refuse; expiry otherwise runs
+# only after a copy lands, so copies kept by a hold would block every later run
+# even once the hold had lifted. The upload has not happened yet, so this keeps
+# KEEP archives off-site, the one with the most chunks among them.
+make_room() {
+  used="$(used_bytes "$DRIVE_RAW")" || return 0
+  world="$(used_bytes "$DEST")" || return 0
+  num "$used" && num "$world" || return 0
+  short=$((used + $1 - DRIVE_BUDGET_BYTES))
+  over=$((world + $1 - DRIVE_WORLD_BUDGET_BYTES))
+  [ "$over" -le "$short" ] || short="$over"
+  [ "$short" -gt 0 ] || return 0
+
+  held_a="$(names "$DEST" 'fwb-????????T??????Z.tar.gz')" || return 0
+  held_m="$(names "$DEST" 'fwb-????????T??????Z.tar.gz.meta')" || return 0
+  newest="$(printf '%s\n' "$wanted" | tail -n 1)"
+  text=""
+  [ ! -f "$SRC/$newest.meta" ] || text="$(cat "$SRC/$newest.meta")"
+  counts="$(held_counts "$held_m")" || { fail "world: expiry held, keeping every older copy: cannot read an off-site meta"; return 0; }
+  why="$(expiry_hold "$newest" "$text" "$counts")"
+  [ -z "$why" ] || { fail "world: expiry held, keeping every older copy: $why"; return 0; }
+
+  # Best first, then newest first: the first KEEP distinct names stay.
+  best="$(printf '%s\n' "$counts" | sort -k1,1n -k2 | tail -n 1 | sed 's/^[0-9]* //')"
+  keep="$(printf '%s\n%s\n' "$best" "$(printf '%s\n' "$held_a" | sort -r)" \
+    | grep -xF "$held_a" | awk '!seen[$0]++' | head -n "$KEEP")"
+  old=""
+  freed=0
+  for a in $held_a; do
+    [ "$freed" -lt "$short" ] || break
+    ! printf '%s\n%s\n' "$keep" "$wanted" | grep -qxF "$a" || continue
+    for n in "$a" "$a.meta"; do
+      b="$(size_of "$DEST" "$n")" || return 0
+      [ -n "$b" ] || continue
+      freed=$((freed + $(encrypted "$b")))
+      old="$old $n"
+    done
+  done
+  # Deleting without making enough room would lose copies and gain nothing.
+  [ "$freed" -ge "$short" ] || return 0
+  for n in $old; do
+    rclone deletefile "$DEST/$n" --drive-use-trash=false \
+      || { fail "world: could not delete expired $n"; return 0; }
+    note "world: expired $n to make room"
+  done
 }
 
 sync_world() {
@@ -194,9 +254,7 @@ sync_world() {
         fail "world: not uploading $n: the source $why"
         continue
       fi
-      # Budgeted at its encrypted size: crypt adds a 32-byte header and 16
-      # bytes per 64 KiB block, and the budget and reserve are Drive's bytes.
-      need=$((need + sb + 32 + (sb + 65535) / 65536 * 16))
+      need=$((need + $(encrypted "$sb")))
       todo="$todo $n"
     fi
   done
@@ -204,6 +262,8 @@ sync_world() {
   if [ -n "$todo" ]; then
     # One check for the whole set before any byte moves, so a refusal never
     # leaves half of it uploaded.
+    # Never for a run with a damaged source, which is no reason to delete.
+    [ -n "$damaged" ] || make_room "$need"
     drive_guard "$need" || return 1
     for n in $todo; do
       rclone copyto "$SRC/$n" "$DEST/$n" --transfers 1 \
@@ -287,7 +347,16 @@ $held_m"
     fi
   done
   if [ -n "$old" ]; then
-    why="$(expiry_hold "$newest" "$held_m")"
+    text=""
+    if printf '%s\n' "$held_m" | grep -qxF "$newest.meta"; then
+      text="$(rclone cat "$DEST/$newest.meta")" \
+        || { set +f; IFS="$oldifs"; fail "world: expiry held: cannot read $newest.meta"; return 1; }
+    fi
+    if counts="$(IFS="$oldifs"; held_counts "$held_m")"; then
+      why="$(IFS="$oldifs"; expiry_hold "$newest" "$text" "$counts")"
+    else
+      why="cannot read an off-site meta"
+    fi
     if [ -n "$why" ]; then
       set +f
       IFS="$oldifs"
