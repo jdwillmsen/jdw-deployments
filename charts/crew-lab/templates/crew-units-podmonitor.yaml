@@ -1,0 +1,44 @@
+{{- /* Units on another server are left out: this collects the lab's numbers,
+not another world's. It follows the crew-control metrics switch, so one value
+stops all scraping of the lab crew. */}}
+{{- $ids := list }}
+{{- range $unit := include "crew.units" . | fromYamlArray }}
+{{- if include "crew.onLab" $unit }}{{- $ids = append $ids $unit.id }}{{- end }}
+{{- end }}
+{{- if and .Values.crew.enabled .Values.crew.control.metrics.enabled $ids }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: crew-units
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/component: crew
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: {{- toYaml $ids | nindent 10 }}
+  podMetricsEndpoints:
+    - port: status
+      path: /metrics
+      interval: {{ .Values.crew.control.metrics.interval }}
+      # Series are named by unit, not by pod: a rollout replaces every pod name
+      # and address, which would start a new set of series each time.
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_app]
+          targetLabel: unit
+        - sourceLabels: [__meta_kubernetes_pod_label_app]
+          targetLabel: instance
+        - action: labeldrop
+          regex: pod
+      # Only the unit's own counters. Go runtime and process series would be
+      # most of the total, and the kubelet already reports CPU and memory.
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: crew_.*
+          action: keep
+{{- end }}
