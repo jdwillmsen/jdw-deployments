@@ -48,22 +48,57 @@ if grep -vE '^KSV-(0022|0105|0106|0125)' "$work/removed"; then
   fail "the policy removed a rule it does not name"
 fi
 
+if grep '^KSV-0022' "$work/removed" | grep -qv "Container 'share-owner' of Deployment 'crew-"; then
+  fail "KSV-0022 was removed for another container"
+fi
+
 template="$work/tree/charts/crew-lab/templates/crew-deployment.yaml"
 cp "$template" "$work/template"
 
-# Moving every line down is what re-raised the dismissed alerts.
-sed -i '1i{{- /* one */}}\n{{- /* two */}}' "$template"
-scan shifted
-cmp -s "$work/with" "$work/shifted" || fail "moving the template's lines changed the result"
+# mutate <name> <sed script>: scan with the crew template altered
+mutate() {
+  cp "$work/template" "$template"
+  sed -i "$2" "$template"
+  ! cmp -s "$work/template" "$template" || fail "$1: the alteration matched nothing"
+  scan "$1"
+}
+# reported <name> <pattern> <what went wrong>
+reported() {
+  grep -qE "$2" "$work/$1" || fail "$3"
+}
+start_lines() {
+  python3 -c 'import json, sys
+print(sorted(m["CauseMetadata"].get("StartLine", 0)
+             for r in json.load(open(sys.argv[1])).get("Results", [])
+             for m in r.get("Misconfigurations", [])))' "$work/$1.json"
+}
 
-cp "$work/template" "$template"
-sed -i 's/add: \["CHOWN"\]/add: ["CHOWN", "SYS_ADMIN"]/' "$template"
-scan capability
-grep -q '^KSV-0106' "$work/capability" || fail "an added capability went unreported"
+# Moving rendered lines down is what re-raised the dismissed alerts.
+mutate shifted 's/^  namespace: {{ $.Release.Namespace }}$/&\n  annotations:\n    shift: "yes"/'
+scan moved --ignore-policy ''
+[ "$(start_lines without)" != "$(start_lines moved)" ] || fail "the shift moved no finding"
+cmp -s "$work/with" "$work/shifted" || fail "moving rendered lines changed the result"
 
-cp "$work/template" "$template"
-sed -i 's#image: {{ $.Values.crew.persistence.sharedInit.image }}#image: ghcr.io/somebody-else/tool:1#' "$template"
-scan registry
-grep -q '^KSV-0125.*share-owner' "$work/registry" || fail "an image from another account went unreported"
+mutate capability 's/add: \["CHOWN"\]/add: ["CHOWN", "NET_ADMIN"]/'
+reported capability '^KSV-0106' "an added capability went unreported"
+
+mutate keeps 's/drop: \["ALL"\]$/drop: ["NET_RAW"]/'
+reported keeps '^KSV-0106' "a root container keeping its capabilities went unreported"
+
+mutate writable '/runAsUser: 0/,+2 s/readOnlyRootFilesystem: true/readOnlyRootFilesystem: false/'
+reported writable '^KSV-0105' "a root container with a writable filesystem went unreported"
+
+mutate other 's/- name: share-owner$/- name: other-init/'
+reported other '^KSV-0022.*other-init' "another container's added capability went unreported"
+
+sidecar='image: {{ $.Values.crew.persistence.sharedInit.image }}'
+mutate registry "s#$sidecar#image: ghcr.io/somebody-else/tool:1#"
+reported registry '^KSV-0125.*share-owner' "an image from another account went unreported"
+
+mutate dockerhub "s#$sidecar#image: somebody/tool:1#"
+reported dockerhub '^KSV-0125.*share-owner' "another Docker Hub image went unreported"
+
+mutate quoted "s#$sidecar#image: ghcr.io/somebody-else/tool:1\\n          args:\\n            - |\\n              image: alpine/k8s:1#"
+reported quoted '^KSV-0125.*share-owner' "a quoted trusted image vouched for another"
 
 echo "PASS: $(wc -l <"$work/removed") of $(wc -l <"$work/without") findings decided against, $(wc -l <"$work/with") still reported"
