@@ -2171,7 +2171,7 @@ scheduledRestart:
   #   stop                                  timeout       =  30
   #   restart poll   120 + 10 (get) + 3 (sleep)           = 133
   #   statistics      3 x (15 exec + 5 sleep)              =  60
-  #   port check (x2) 60 + 15 + 4                         = 158
+  #   port check (x2) 150 + 15 + 4                        = 338
   #   port heal       90 + 15 + 10 wait, 10 get, 30 stop,
   #                   133 restart poll                    = 288
   #   save-hold waits saveHold.waitSeconds before the countdown and
@@ -2179,7 +2179,7 @@ scheduledRestart:
   #                   plus one poll, 30 of Lease calls and a 30 exec
   #                   600 + 70, 120 + 70, 120 + 70                = 1050
   #
-  # About 1980s of worst case, 930 of it without the save-hold waits. 2400
+  # About 2160s of worst case, 1110 of it without the save-hold waits. 2400
   # leaves margin without letting a wedged run sit long enough to matter --
   # and with concurrencyPolicy Forbid, a run that never ends would otherwise
   # suspend every future restart silently. It is also how long the save-hold
