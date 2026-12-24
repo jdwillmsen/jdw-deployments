@@ -49,25 +49,32 @@ for name in ('Pebble', 'Quartz'):
     assert f'name="{name}",hasitem' not in equip, name
     assert f'name="{name}",x=0' in equip, name
 
-# The squad trades the yard kit for a catalog kit, handed out whole whenever the
-# unit has no netherite chestplate anywhere (join, death, restart), plus a
-# top-up of golden apples. No plain diamond or iron line is left, nothing sends
-# a warrior to its plot, and its yard and chest stay unbuilt.
+# The squad trades the yard kit for a catalog kit, loaded afresh whenever any
+# piece of it is neither worn nor carried (join, death, loss), plus a top-up of
+# golden apples. A carried piece that is not worn only gets the wearing step. No
+# plain diamond or iron line is left, nothing sends a warrior to its plot, and
+# its yard and chest stay unbuilt.
 squad_kit = {"Rusty": "vanguard", "Slate": "duelist", "Tinder": "ranger", "Xeno": "vanguard", "Yarrow": "duelist", "Zinc": "ranger"}
-WORN = "{item=netherite_chestplate,location=slot.armor.chest,quantity=0}"
+armour = [("netherite_helmet", "slot.armor.head"), ("netherite_chestplate", "slot.armor.chest"),
+          ("netherite_leggings", "slot.armor.legs"), ("netherite_boots", "slot.armor.feet")]
+role_pieces = {"vanguard": [("shield", "slot.weapon.offhand")], "duelist": [],
+               "ranger": [("bow", "slot.weapon.mainhand"), ("arrow", "slot.weapon.offhand")]}
 for name, role in squad_kit.items():
     got = [l.strip() for l in equip.splitlines() if f'name="{name}"' in l]
-    sel = f'@a[name="{name}",scores={{kitwait=..0}},hasitem=['
-    nowhere = sel + '{item=netherite_chestplate,quantity=0},' + WORN + ']]'
-    carried = sel + '{item=netherite_chestplate,quantity=1..},' + WORN + ']]'
     want = [f'scoreboard players add @a[name="{name}"] kitwait 0',
-            f'scoreboard players remove @a[name="{name}",scores={{kitwait=1..}}] kitwait 1',
-            f'execute as {nowhere} at @s run function kits/{role}/t5',
-            f'execute as {nowhere} run scoreboard players set @s kitwait 8',
-            f'execute as {carried} run scriptevent kits:warrior Legendary {role.title()}',
-            f'execute as {carried} run scoreboard players set @s kitwait 4',
-            f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run give @s golden_apple 16',
-            f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run scoreboard players set @s kitwait 8']
+            f'scoreboard players remove @a[name="{name}",scores={{kitwait=1..}}] kitwait 1']
+    def gated(item, slot, have, event, wait):
+        sel = (f'@a[name="{name}",scores={{kitwait=..0}},hasitem=[{{item={item},quantity={have}}},'
+               f'{{item={item},location={slot},quantity=0}}]]')
+        at = " at @s" if event == "refit" else ""
+        return [f'execute as {sel}{at} run scriptevent kits:{event} Legendary {role.title()}',
+                f'execute as {sel} run scoreboard players set @s kitwait {wait}']
+    for item, slot in armour + [("netherite_sword", "slot.weapon.mainhand")] + role_pieces[role]:
+        want += gated(item, slot, "0", "refit", 8)
+    for item, slot in armour:
+        want += gated(item, slot, "1..", "warrior", 4)
+    want += [f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run give @s golden_apple 16',
+             f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run scoreboard players set @s kitwait 8']
     assert got == want, (name, got)
     assert f'name="{name}"' not in restock, name
 # Every hand-out is gated on the cooldown, so a slow pickup or a full inventory
@@ -76,7 +83,7 @@ assert "objectives add kitwait" in cm["init.mcfunction"]
 for l in equip.splitlines():
     if any(f'name="{n}"' in l for n in squad_kit) and ("function kits/" in l or "give @s" in l or "scriptevent" in l):
         assert "kitwait=..0" in l, l
-assert "diamond_" not in equip and "slot.weapon.offhand" not in equip
+assert "diamond_" not in equip and "replaceitem entity @s slot.weapon.offhand" not in equip
 
 # Menders and builders: creative whenever a unit is not (unless a test has
 # tagged it kit_survival), no gear and no yard.
@@ -170,10 +177,11 @@ for line in equip.splitlines():
         assert "run give @s " in line and any(f"item={x}," in line for x in ("bread", "cobblestone")), line
 
 assert 0 < equip.count("tag=kitted] run give @s bread") == equip.count("tag=!kitted] run replaceitem entity @s slot.hotbar 7 bread")
-# Every kit function the equip tick calls ships in the catalog.
-for fn in re.findall(r"run function (kits/\w+/t\d)", equip):
-    assert f"functions/{fn}.mcfunction" in names, fn
-assert len(re.findall(r"run function kits/", equip)) == 6
+# Every kit a refit can load ships in the catalog.
+for role in set(squad_kit.values()):
+    assert f"functions/kits/{role}/t5.mcfunction" in names, role
+assert "run function kits/" not in equip
+assert 'runCommand(`function kits/${role.toLowerCase()}/t5`)' in cm["main.js"]
 assert "MOB_GEAR" in cm["main.js"] and "EquipmentSlot.Head" in cm["main.js"]
 
 assert any(v["name"] == "unit-kit" and v["configMap"]["name"] == "crew-lab-unit-kit" for v in sts["volumes"])
@@ -274,6 +282,38 @@ handler({ id: "kits:warrior", message: "Legendary Duelist", sourceEntity: player
 const left = slots.filter(Boolean).map((s) => s.typeId.split(":")[1]).join();
 if (left !== "golden_apple,netherite_sword" || worn.Feet?.typeId !== "minecraft:netherite_boots") {
   console.error("kept", left, "worn", JSON.stringify(worn));
+  process.exit(1);
+}
+
+// A refit takes back every piece and supply of the old kit before it loads the
+// new one, so nothing piles up, and keeps whatever else the warrior picked up.
+const commands = [];
+player.runCommand = (c) => commands.push(c);
+const reset = (chest) => {
+  slots.splice(0, slots.length,
+    item("§6§lLegendary Duelist Sword", "minecraft:netherite_sword"),
+    item(undefined, "minecraft:totem_of_undying"),
+    item(undefined, "minecraft:golden_carrot"),
+    item(undefined, "minecraft:rotten_flesh"),
+    item("§r§bDota's Sword", "minecraft:netherite_sword"));
+  inventory.size = slots.length;
+  for (const k of Object.keys(worn)) delete worn[k];
+  worn.Chest = chest;
+  worn.Offhand = item("§6§lLegendary Vanguard Shield", "minecraft:shield");
+  commands.length = 0;
+};
+const state = () => slots.filter(Boolean).map((s) => s.typeId.split(":")[1]).join();
+reset(item("§6§lLegendary Duelist Chestplate", "minecraft:netherite_chestplate"));
+handler({ id: "kits:refit", message: "Legendary Duelist", sourceEntity: player });
+if (state() !== "rotten_flesh,netherite_sword" || worn.Chest || worn.Offhand || commands.join() !== "function kits/duelist/t5") {
+  console.error("refit kept", state(), JSON.stringify(worn), commands);
+  process.exit(1);
+}
+// Another role's chestplate was handed out by a run: leave all of it alone.
+reset(item("§6§lLegendary Ranger Chestplate", "minecraft:netherite_chestplate"));
+handler({ id: "kits:refit", message: "Legendary Duelist", sourceEntity: player });
+if (commands.length || slots.filter(Boolean).length !== 5 || !worn.Chest) {
+  console.error("refit replaced a kit a run handed out", state(), commands);
   process.exit(1);
 }""")
 PY
