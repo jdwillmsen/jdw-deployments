@@ -121,6 +121,7 @@ data:
       if (sourceEntity?.typeId !== "minecraft:player") return;
       // The dropped kit is picked up over the following ticks.
       if (id === "kits:arrange") system.runTimeout(() => arrange(sourceEntity, message.trim()), 40);
+      if (id === "kits:warrior") system.runTimeout(() => dress(sourceEntity, message.trim()), 40);
       if (id === "kits:dog") adopt(sourceEntity, message.trim());
       if (id === "kits:cats" && sourceEntity.name === PETS_OWNER) keepCats(sourceEntity);
     });
@@ -225,6 +226,18 @@ data:
       }
     }
 
+    // Only for squad warriors: a person may carry several kits on purpose.
+    function dress(player, owner) {
+      if (!player.isValid) return;
+      const inv = player.getComponent("inventory").container;
+      const tier = `${owner.split(" ")[0]} `;
+      for (let i = 0; i < inv.size; i++) {
+        const name = inv.getItem(i)?.nameTag?.replace(/§./g, "").replace(/!!/g, "").trim();
+        if (name?.startsWith(tier) && !name.startsWith(`${owner} `)) inv.setItem(i);
+      }
+      arrange(player, owner);
+    }
+
     function arrange(player, owner) {
       if (!player.isValid) return;
       const inv = player.getComponent("inventory").container;
@@ -310,7 +323,9 @@ data:
     kit is handed over whole only when there is no netherite chestplate worn
     or carried (a join, a death, a restart). A chestplate that is carried but
     not worn, as after a death inside that window, gets the wearing step
-    again instead of another kit. The kits carry fewer golden apples than the
+    again instead of another kit; that step first removes pieces of another
+    role's kit, picked up when the squad stood together, which it could never
+    wear and which would otherwise stop its own kit being handed out. The kits carry fewer golden apples than the
     plain kit did, so they are topped up outside the cooldown, by give because
     the kit's items own the hotbar. A top-up that did not land (a full
     inventory) starts the cooldown too, so it is retried every 16 s, not 2 s. */}}
@@ -319,7 +334,7 @@ data:
     scoreboard players remove @a[name={{ $n }},scores={kitwait=1..}] kitwait 1
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=0},{{ $worn }}]] at @s run function kits/{{ $kit }}/t5
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=0},{{ $worn }}]] run scoreboard players set @s kitwait 8
-    execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=1..},{{ $worn }}]] run scriptevent kits:arrange Legendary {{ title $kit }}
+    execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=1..},{{ $worn }}]] run scriptevent kits:warrior Legendary {{ title $kit }}
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=1..},{{ $worn }}]] run scoreboard players set @s kitwait 4
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem={item=golden_apple,quantity=0}] run give @s golden_apple 16
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem={item=golden_apple,quantity=0}] run scoreboard players set @s kitwait 8
