@@ -5,7 +5,7 @@ minecraft-bedrock:
     # silent change underneath a running world is a hazard even in a lab. The
     # server binary itself is chosen by minecraftServer.version below, so the
     # two move independently.
-    tag: "2026.10.2"
+    tag: "2026.12.2"
     pullPolicy: IfNotPresent
 
   # A StatefulSet terminates its pod and waits for it to go before creating the
@@ -168,7 +168,7 @@ minecraft-bedrock:
   #
   initContainers:
     - name: install-unit-kit
-      image: "itzg/minecraft-bedrock-server:2026.10.2"
+      image: "itzg/minecraft-bedrock-server:2026.12.2"
       # The pack is copied only at pod start and the server reads functions
       # only at startup, so a changed pack needs a restart. This value is a
       # checksum of the pack and of this container, written by
@@ -178,7 +178,7 @@ minecraft-bedrock:
       # players, so unitKitGate holds the sync until none are online.
       env:
         - name: UNIT_KIT_REV
-          value: "683a523c5d37"
+          value: "d7f681f1626e"
       command:
         - sh
         - -ec
@@ -652,7 +652,7 @@ crew:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew-control
-      tag: "1.46.1"
+      tag: "1.46.9"
       pullPolicy: IfNotPresent
     port: 8080
     logLevel: info
