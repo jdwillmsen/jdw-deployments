@@ -49,6 +49,8 @@ spec:
                   value: {{ include "backup.serverStatefulSet" . }}
                 - name: SERVER_CONTAINER
                   value: {{ include "backup.serverStatefulSet" . }}
+                - name: REPORT_SECONDS
+                  value: {{ .Values.volumeRecovery.reportSeconds | quote }}
                 - name: SIGNATURE
                   value: {{ .Values.volumeRecovery.signature | quote }}
               command: ["/bin/bash", "-c"]
@@ -57,16 +59,23 @@ spec:
                   set -euo pipefail
                   NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
 
-                  emit() { echo "{\"event\":\"$1\",\"pod\":\"$SERVER_POD\",\"detail\":\"${2:-}\"}"; }
+                  emit() { echo "{\"event\":\"$1\",\"pod\":\"$SERVER_POD\",\"detail\":\"${2:-}\",\"run\":\"${HOSTNAME:-}\"}"; }
 
-                  # The log line above is what the alert counts; the Kubernetes
-                  # event is for whoever describes the pod.
+                  # The log line is what the alert counts; the Kubernetes event
+                  # is for whoever describes the pod. The log shipper only reads
+                  # lines written after it finds a container's log, so the line
+                  # repeats and the run stays up long enough to be found.
                   report() {
-                    emit "$1" "$2"
+                    local end=$((SECONDS + REPORT_SECONDS))
                     printf '{"apiVersion":"v1","kind":"Event","metadata":{"generateName":"%s.","namespace":"%s"},"involvedObject":{"apiVersion":"v1","kind":"Pod","name":"%s","namespace":"%s"},"type":"Warning","reason":"%s","message":"%s","source":{"component":"volume-recovery"},"firstTimestamp":"%s","lastTimestamp":"%s","count":1}' \
                       "$SERVER_POD" "$NS" "$SERVER_POD" "$NS" "$3" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
                       | kubectl create -n "$NS" --validate=false -f - >/dev/null 2>&1 \
                       || emit event_not_recorded "$3"
+                    while :; do
+                      emit "$1" "$2"
+                      (( SECONDS < end )) || break
+                      sleep 2
+                    done
                   }
 
                   if ! kubectl get pod -n "$NS" "$SERVER_POD" >/dev/null 2>&1; then
@@ -92,9 +101,11 @@ spec:
                   # Both the live and previous container are read, whichever
                   # attempt died last.
                   for source in "" "--previous"; do
+                    # Captured first: grep -q leaving a pipe early would fail
+                    # it under pipefail and lose the match.
                     # shellcheck disable=SC2086
-                    if kubectl logs -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" $source --tail=50 2>/dev/null \
-                        | grep -qE "$SIGNATURE"; then
+                    log="$(kubectl logs -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" $source --tail=50 2>/dev/null || true)"
+                    if grep -qE "$SIGNATURE" <<<"$log"; then
                       report read_only_volume "Server not ready and its volume is read-only. Do NOT stop or restart it: copy the world off the volume first, then involve the owner." WorldVolumeReadOnly
                       exit 0
                     fi

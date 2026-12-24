@@ -912,11 +912,15 @@ volumeRecovery:
   schedule: "*/5 * * * *"
   image: alpine/k8s:1.37.2
 
+  # How long a run with a finding repeats its line, so the log shipper, which
+  # only reads what is written after it finds the container, gets one.
+  reportSeconds: 45
+
   # An extended regular expression for the line a tool prints when it cannot
-  # write to the volume. It must end the line, after a `tool: ` or Go's `open `,
-  # and the line may hold no bracket, brace or double quote: every server and
+  # write to the volume. It must end the line after a `: `, and the line may
+  # hold no bracket, brace or double quote: every server and
   # script log line does, and players choose text that appears in those.
-  signature: "^([^][{}\" ]+:|open )([^][{}\"]*:)? [Rr]ead-only file system$"
+  signature: "^[^][{}\" ][^][{}\"]*: [Rr]ead-only file system$"
 
   # Ceiling for a single run, which normally finishes in about three seconds.
   # Exists so a run that hangs fails visibly instead of suspending recovery:
