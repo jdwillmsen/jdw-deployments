@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Fail when YAML on stdin repeats a key in one mapping.
+
+Helm keeps the last of two equal keys, while Trivy silently drops the whole
+file, so a repeated key hides every finding in it.
+"""
+import sys
+
+import yaml
+
+
+def duplicates(node, seen):
+    # Aliases point back at the same node, so each is walked once.
+    if id(node) in seen:
+        return
+    seen.add(id(node))
+    if isinstance(node, yaml.MappingNode):
+        keys = set()
+        for key, value in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                # Compared as text: Kubernetes turns every key into a string,
+                # so 1 and "1" collide. A repeated merge key is allowed.
+                if key.value in keys and key.tag != "tag:yaml.org,2002:merge":
+                    yield key.value, key.start_mark.line + 1
+                keys.add(key.value)
+            yield from duplicates(value, seen)
+    elif isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            yield from duplicates(item, seen)
+
+
+def main():
+    text = sys.stdin.read()
+    lines = text.splitlines()
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    found = documents = 0
+    try:
+        for document in yaml.compose_all(text, Loader=loader):
+            documents += 1
+            for key, line in duplicates(document, set()):
+                found += 1
+                source = next(
+                    (l for l in reversed(lines[:line]) if l.startswith("# Source: ")), ""
+                )
+                print(f"duplicate key '{key}' at rendered line {line} {source}".rstrip())
+    except yaml.YAMLError as error:
+        print(f"cannot parse YAML: {error}")
+        return 1
+    if not documents:
+        print("no YAML documents to check")
+        return 1
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
