@@ -193,6 +193,10 @@ builder. Both are on the shared claim, so they add no PVC.
   fresh survival player on every join. The unit-kit pack's equip function runs
   `gamemode creative` for each of them whenever it is not creative, about every
   2 s, so no `labcreative` process is needed.
+- **Survival for a test:** tag the unit, then change its mode, e.g.
+  `tag Vein add kit_survival` and `gamemode survival Vein`. The pack leaves a
+  tagged unit's mode alone, with no restart. `tag Vein remove kit_survival` puts
+  it back in creative within about 2 s; so does a reconnect, which drops the tag.
 - **Home:** repair needs the mender on loaded chunks inside the Colosseum, but
   a task may only `goto` within x, z -500..499. So when the mender joins within
   200 blocks of the hub the pack teleports it to `crew.menderHome` (the arena
