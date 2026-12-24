@@ -10,7 +10,10 @@ for section in all plaza wildlife safety arena supply breeding armor; do
     / hollow$/ { print "FAIL: " s ": hollow fill adds a floor and roof: " $0; bad = 1 }
     END { exit bad }'
 done
-python3 "$here/tools/proving-grounds-lab.py" clear | grep -q '^kill ' || { echo "FAIL: clear kills nothing"; exit 1; }
+# Captured first: grep -q stops reading at its match, and the generator then
+# dies on the closed pipe, which pipefail reports as a failure.
+clear="$(python3 "$here/tools/proving-grounds-lab.py" clear)"
+grep -q '^kill ' <<<"$clear" || { echo "FAIL: clear kills nothing"; exit 1; }
 # The arena dome is sealed up to its open top: flood the air inside it and it must never get out below the hole.
 python3 - "$here/tools/proving-grounds-lab.py" <<'PY' || { echo "FAIL: the arena dome leaks"; exit 1; }
 import importlib.util, sys

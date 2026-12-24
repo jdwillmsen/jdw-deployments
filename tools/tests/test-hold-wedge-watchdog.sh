@@ -49,7 +49,10 @@ PY
 echo "  ok: wired to the server, its probe port and the bridge, with get and exec only"
 
 # Without the bridge there is no gauge to read, so nothing renders.
-if render | grep -q "hold-wedge-watchdog"; then
+# Rendered to a file: piped into grep -q, a match kills helm, pipefail turns
+# that into "not found", and this check could never fail.
+render > "$work/no-bridge.yaml"
+if grep -q "hold-wedge-watchdog" "$work/no-bridge.yaml"; then
   fail "the watchdog renders without the console bridge"
 fi
 echo "  ok: absent without the console bridge"
