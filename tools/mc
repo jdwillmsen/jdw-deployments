@@ -133,7 +133,8 @@ cmd_status() {
   echo "  $SELF where [player]             position, facing and bearings between players"
   echo "  $SELF locate <mob> [--near p]    where mobs of a type are"
   echo "  $SELF tell <player> <message>    message one player"
-  echo "  $SELF run <command> [args...]    any console command (op and allowlist on fwb or seed need --confirm)"
+  echo "  $SELF run <command> [args...]    any console command (op and allowlist on fwb or seed need --confirm;"
+  echo "                                   function, scriptevent and changesetting are not inspected)"
   echo "  $SELF --world fwb|lab|seed|pg    any of the above on another world"
 }
 
@@ -203,6 +204,7 @@ if len(rows) > 1:
 
 cmd_say() {
   [ $# -gt 0 ] || err "say needs a message" "$SELF say Server restarting in 5 minutes"
+  case "$*" in *$'\n'*|*$'\r'*) usage_err "say takes one message, on one line" ;; esac
   local pod; pod="$(server_pod)" || exit 1
   send "$pod" say "$*"
   echo "sent: say"
@@ -458,9 +460,13 @@ fwb_guarded() {
   [ -n "${MC_SELECTOR:-}" ] && return 0
   for w in $GUARDED_WORLDS; do
     [ "$WORLD" = "$w" ] && return 0
-    [ "$SELECTOR" = "app=$(world_release "$w")-minecraft-bedrock" ] && return 0
   done
-  return 1
+  # Only the test worlds' own pods are open: any other release may be a
+  # players' world under a name this list does not know.
+  for w in lab pg; do
+    [ "$SELECTOR" = "app=$(world_release "$w")-minecraft-bedrock" ] && return 1
+  done
+  return 0
 }
 
 cmd_op() {
@@ -470,6 +476,7 @@ cmd_op() {
     case "$1" in
       -h|--help)
         echo "$SELF $action <player> [--confirm]    --confirm is required to op on fwb or seed"
+        echo "                                       deop does not, though through run it does"
         return 0 ;;
       --confirm) confirm=1; shift ;;
       -*) usage_err "unknown flag for $action: $1" "valid flags for $action: --confirm, --help" ;;
@@ -511,6 +518,7 @@ cmd_whitelist() {
       player_command "$player" "allowlist list" allowlist "$action" "\"$player\"" ;;
     -h|--help|help|"")
       echo "$SELF whitelist add|remove <player> [--confirm]    edit the allowlist; add on fwb or seed needs --confirm"
+      echo "                                       remove does not, though through run it does"
       echo "$SELF whitelist list                   show it"
       [ -n "$action" ] || exit 2 ;;
     *) usage_err "unknown whitelist command: $action" "$SELF whitelist add|remove <player>, or $SELF whitelist list" ;;
@@ -705,20 +713,28 @@ cmd_bots() {
 }
 
 # Whether a raw console command changes who may join or who is an operator.
-# The console accepts a leading slash and any letter case, and execute can
-# hand one of these to the server after its own run.
+# Everything but letters, digits and _ is read as a space, so no prefix, quote
+# or control character hides the command word, and execute is followed past
+# its run. Only the two ways of listing the allowlist are let through.
 changes_access() {
+  local LC_ALL=C text="${1,,}" i=0
   local -a words
-  read -ra words <<<"${1,,}"
-  local i word next
-  for i in "${!words[@]}"; do
-    [ "$i" -eq 0 ] || [ "${words[i - 1]}" = run ] || continue
-    word="${words[i]#"${words[i]%%[!\"/]*}"}"
-    word="${word%\"}"
-    next="${words[i + 1]:-}"
-    case "$word" in
-      op|deop) return 0 ;;
-      allowlist|whitelist) [ "${next//\"/}" = list ] || [ -z "$next" ] || return 0 ;;
+  read -ra words <<<"${text//[^a-z0-9_]/ }"
+  while [ "${words[i]:-}" = minecraft ]; do i=$((i + 1)); done
+  case "${words[i]:-}" in
+    op|deop) return 0 ;;
+    allowlist|whitelist)
+      [ "${#words[@]}" -le $((i + 2)) ] && [[ "${words[i + 1]:-list}" = list ]] && return 1
+      return 0 ;;
+    execute) ;;
+    *) return 1 ;;
+  esac
+  for ((; i < ${#words[@]}; i++)); do
+    [ "${words[i]}" = run ] || continue
+    local j=$((i + 1))
+    while [ "${words[j]:-}" = minecraft ]; do j=$((j + 1)); done
+    case "${words[j]:-}" in
+      op|deop|allowlist|whitelist) return 0 ;;
     esac
   done
   return 1
