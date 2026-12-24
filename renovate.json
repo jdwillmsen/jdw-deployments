@@ -108,6 +108,23 @@
       "groupName": "fwb crew bot"
     },
     {
+      "description": "alpine/k8s carries kubectl, which is supported within one minor of the API server. The cluster is on v1.36, so 1.38 waits for a cluster upgrade.",
+      "matchPackageNames": [
+        "alpine/k8s"
+      ],
+      "allowedVersions": "<1.38.0"
+    },
+    {
+      "description": "The crew lab's Bedrock server is held at 1.26.60.6, and its crew image stays on the release that matches it. Without this the lab crew rule above would merge a newer one unattended.",
+      "matchPackageNames": [
+        "ghcr.io/jdwillmsen/minecraft-crew"
+      ],
+      "matchFileNames": [
+        "charts/crew-lab/values.yaml"
+      ],
+      "enabled": false
+    },
+    {
       "description": "The wildlife add-on packs' image runs as an init container on the game server pod, so a bump restarts the world. The tag moves by hand, when a pack changes, together with tools/crew-lab-kit-rev.py --write, which puts the new tag into UNIT_KIT_REV so the unit-kit gate holds the restart until nobody is online. It matches a different package from the map-pack rule below, so their order does not matter.",
       "matchPackageNames": [
         "ghcr.io/jdwillmsen/lab-packs"
