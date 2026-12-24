@@ -656,6 +656,9 @@ crew:
       pullPolicy: IfNotPresent
     port: 8080
     logLevel: info
+    # Where crew-control reads fleet metric history. Unset, the history route
+    # answers 503.
+    prometheusUrl: http://platform-kube-prometheus-s-prometheus.monitoring.svc:9090
     # Fleet series (throughput, failures by reason, time in state) on /metrics.
     # The ServiceMonitor is how the cluster Prometheus finds it; the path stays
     # off the public route. Needs a crew-control image that serves /metrics:

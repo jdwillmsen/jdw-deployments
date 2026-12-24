@@ -103,6 +103,7 @@ for u in want:
         continue
     assert ue["CONTROL_URL"]["value"] == "http://crew-control:8080", u
     assert ue["CONTROL_TOKEN"]["valueFrom"]["secretKeyRef"] == {"name": "crew-work", "key": "token"}, u
+assert next(e["value"] for e in c["env"] if e["name"] == "PROMETHEUS_URL") == "http://platform-kube-prometheus-s-prometheus.monitoring.svc:9090"
 assert c["livenessProbe"]["httpGet"]["path"] == "/healthz"
 assert c["readinessProbe"]["httpGet"]["path"] == "/healthz"
 assert c["image"] == "ghcr.io/jdwillmsen/minecraft-crew-control:1.46.9", c["image"]
