@@ -329,7 +329,7 @@ assert_contains "players are told a restart was called off" "called off" \
 
 # A snapshot that ends inside the wait only delays the night.
 assert_contains "a map snapshot ending inside the wait still restarts" '"event":"restarted"' \
-  FAKE_OWED_CALLS=1 FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 4"
+  HOLD_WAIT_SECONDS=10 HOLD_STOP_WAIT_SECONDS=10 FAKE_OWED_CALLS=1 FAKE_STATE="uid-1 3" FAKE_STATE_AFTER="uid-1 4"
 
 # The Lease outlives the run only if the run is killed or its stop was never
 # seen to land; otherwise the next backup would wait out its whole lifetime.
@@ -346,7 +346,7 @@ echo "  ok: the restart takes the Lease and gives it back"
 # never seen to restart the server has to say so; a baseline read ahead of the
 # wait would count the earlier restart and report success.
 reset
-out="$(run FAKE_OWED_ON=2 FAKE_STATE="uid-1 3" FAKE_STATE_WAITED="uid-1 4")"
+out="$(run HOLD_STOP_WAIT_SECONDS=10 FAKE_OWED_ON=2 FAKE_STATE="uid-1 3" FAKE_STATE_WAITED="uid-1 4")"
 [[ "$out" == *"never restarted"* ]] || fail "a restart during the stop's wait passed for the stop's own: $out"
 [[ "$out" != *'"event":"restarted"'* ]] || fail "a restart during the stop's wait was reported as the stop's: $out"
 echo "  ok: a restart while the stop waits for the Lease is not counted as the stop's"
@@ -354,7 +354,7 @@ echo "  ok: a restart while the stop waits for the Lease is not counted as the s
 # The same for the second stop, which a missing signaling listener sends after
 # the first restart has already been seen.
 reset
-out="$(run FAKE_OWED_ON=3 FAKE_LISTEN=second FAKE_STATE="uid-1 3" FAKE_STATE_WAITED="uid-1 5")"
+out="$(run HOLD_STOP_WAIT_SECONDS=10 FAKE_OWED_ON=3 FAKE_LISTEN=second FAKE_STATE="uid-1 3" FAKE_STATE_WAITED="uid-1 5")"
 [[ "$out" == *"second stop was delivered but"*"never restarted"* ]] || fail "a restart during the second stop's wait passed for the stop's own: $out"
 echo "  ok: a restart while the second stop waits for the Lease is not counted as the stop's"
 
