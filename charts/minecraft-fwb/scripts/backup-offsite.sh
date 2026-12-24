@@ -10,6 +10,7 @@ set -eu
 : "${DRIVE_RAW:?}" "${DRIVE_ROOT:?}" "${KEEP:?}"
 : "${DRIVE_BUDGET_BYTES:?}" "${DRIVE_MIN_FREE_BYTES:?}"
 : "${MIN_BYTES:?}" "${MAX_AGE_SECONDS:?}" "${BACKUP_JOB:?}"
+: "${REGRESS_PCT:?}" "${ACK_DIR:?}"
 
 mkdir -p "$RESULT_DIR"
 : > "$RESULT_DIR/failed"
@@ -22,7 +23,7 @@ num() {
   case "$1" in ''|*[!0-9]*) return 1 ;; esac
 }
 
-for v in "$KEEP" "$DRIVE_BUDGET_BYTES" "$DRIVE_MIN_FREE_BYTES" "$MIN_BYTES" "$MAX_AGE_SECONDS"; do
+for v in "$KEEP" "$DRIVE_BUDGET_BYTES" "$DRIVE_MIN_FREE_BYTES" "$MIN_BYTES" "$MAX_AGE_SECONDS" "$REGRESS_PCT"; do
   num "$v" || { fail "setting '$v' is not a number"; exit 0; }
 done
 [ "$KEEP" -ge 1 ] || { fail "KEEP must be at least 1"; exit 0; }
@@ -102,6 +103,52 @@ drive_guard() {
   fi
 }
 
+meta_num() {
+  printf '%s\n' "$1" | sed -n "s/^$2=\([0-9]*\)$/\1/p" | head -n 1
+}
+
+# Says why the older copies must be kept, or nothing. Size cannot tell a whole
+# world from a gutted one, so this reads what the backup recorded in each .meta,
+# and holds on the same signs the retention of the archives on the claim does.
+expiry_hold() {
+  newest_meta="$1.meta"
+  metas="$2"
+  base=""
+  if [ -f "$ACK_DIR/baseline" ]; then
+    base="$(tr -d ' \n' < "$ACK_DIR/baseline")"
+    case "$base" in
+      [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) ;;
+      *) base="" ;;
+    esac
+  fi
+  max=0
+  newest=""
+  lost=""
+  for m in $metas; do
+    st="${m#fwb-}"
+    st="${st%%.*}"
+    # Older than an acknowledged baseline is a world that was meant to shrink.
+    if [ -n "$base" ] && [ "$st" != "$base" ] \
+      && [ "$(printf '%s\n%s\n' "$st" "$base" | sort | head -n 1)" = "$st" ]; then
+      continue
+    fi
+    text="$(rclone cat "$DEST/$m")" || { echo "cannot read $m"; return 0; }
+    c="$(meta_num "$text" chunks)"
+    if [ -n "$c" ] && [ "$c" -gt "$max" ]; then max="$c"; fi
+    if [ "$m" = "$newest_meta" ]; then
+      newest="$c"
+      lost="$(meta_num "$text" lost)"
+    fi
+  done
+  if [ -z "$newest" ]; then
+    echo "$1 has no chunk count"
+  elif [ $((newest * 100)) -lt $((max * (100 - REGRESS_PCT))) ]; then
+    echo "$1 holds $newest chunks against $max off-site"
+  elif [ -n "$lost" ] && [ "$lost" != 0 ]; then
+    echo "$1 was taken with $lost chunks in the loss ledger"
+  fi
+}
+
 sync_world() {
   all="$(names "$SRC" 'fwb-????????T??????Z.tar.gz')" \
     || { fail "world: cannot list $SRC"; return 1; }
@@ -119,11 +166,34 @@ sync_world() {
 
   need=0
   todo=""
+  damaged=""
   for n in $items; do
     sb="$(size_of "$SRC" "$n")" || { fail "world: cannot size $n"; return 1; }
     num "$sb" || { fail "world: source size of $n is '$sb'"; return 1; }
     rb="$(size_of "$DEST" "$n")" || { fail "world: cannot list $DEST"; return 1; }
     if [ "$rb" != "$sb" ]; then
+      # An upload replaces the off-site file of the same name, so the source is
+      # judged before any byte moves, not by what lands.
+      case "$damaged" in *" ${n%.meta} "*) continue ;; esac
+      why=""
+      if num "$rb" && [ "$sb" -lt "$rb" ]; then
+        why="is smaller ($sb bytes) than the copy off-site ($rb)"
+      else
+        case "$n" in
+          *.meta) ;;
+          *)
+            if [ "$sb" -lt "$MIN_BYTES" ]; then
+              why="is $sb bytes, below the $MIN_BYTES floor"
+            elif ! gzip -t "$SRC/$n"; then
+              why="does not decompress"
+            fi ;;
+        esac
+      fi
+      if [ -n "$why" ]; then
+        damaged="$damaged $n "
+        fail "world: not uploading $n: the source $why"
+        continue
+      fi
       # Budgeted at its encrypted size: crypt adds a 32-byte header and 16
       # bytes per 64 KiB block, and the budget and reserve are Drive's bytes.
       need=$((need + sb + 32 + (sb + 65535) / 65536 * 16))
@@ -205,16 +275,30 @@ $held_m"
   IFS='
 '
   set -f
+  old=""
   for n in $held; do
     [ -n "$n" ] || continue
     st="${n#fwb-}"
     st="${st%%.*}"
     lowest="$(printf '%s\n%s\n' "$st" "$ostamp" | sort | head -n 1)"
     if [ "$lowest" = "$st" ] && [ "$st" != "$ostamp" ]; then
-      rclone deletefile "$DEST/$n" --drive-use-trash=false \
-        || { set +f; IFS="$oldifs"; fail "world: could not delete expired $n"; return 1; }
-      note "world: expired $n"
+      old="$old$n
+"
     fi
+  done
+  if [ -n "$old" ]; then
+    why="$(expiry_hold "$newest" "$held_m")"
+    if [ -n "$why" ]; then
+      set +f
+      IFS="$oldifs"
+      fail "world: expiry held, keeping every older copy: $why"
+      return 1
+    fi
+  fi
+  for n in $old; do
+    rclone deletefile "$DEST/$n" --drive-use-trash=false \
+      || { set +f; IFS="$oldifs"; fail "world: could not delete expired $n"; return 1; }
+    note "world: expired $n"
   done
   set +f
   IFS="$oldifs"

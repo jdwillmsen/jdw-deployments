@@ -715,13 +715,18 @@ backup:
     enabled: false
     # 05:10 UTC: the backup starts at 04:00 and can hold until 05:00 at its
     # deadline, and the census runs at 05:40, so this sits between them with
-    # the archive final. The map checks' 03:00-06:59 skip window covers it.
+    # the archive final. A usual run ends inside the map checks' 03:00-06:59
+    # skip window; a long one, up to the job's 09:10 deadline, does not.
     schedule: "10 5 * * *"
     # Pinned by digest: it holds the Drive credentials.
     image: rclone/rclone:1.74.4@sha256:c61954aaa32328a5486715dd063a81c7879f5195ad3505cd362deddd509dc4a1
     # Newest archives kept off-site: the latest world plus one to fall back to
     # if the latest is bad.
     keep: 2
+    # Upload speed cap in bytes per second ("2M", or "off"), so the copy does
+    # not crowd the home uplink while players are on: 05:10 UTC is late evening
+    # in the US. At 2M two ~0.9 GB archives take about 15 minutes.
+    bandwidthLimit: "2M"
     # Secret holding the rclone config (key drive.conf), rendered from Vault
     # kv `vaultKey`, property `vaultProperty`. It defines offsite-drive (type
     # drive, scope drive.file) and offsite-drive-crypt (crypt over

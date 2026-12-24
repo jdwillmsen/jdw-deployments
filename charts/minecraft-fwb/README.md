@@ -1253,14 +1253,30 @@ encrypted client-side by rclone crypt, so Drive holds only ciphertext under
 - **Same OAuth client**: under the `drive.file` scope the budget only counts
   files the same OAuth client created, so the database dump job and this job
   must share one `client_id`; both come from `kv/rclone-offsite` `drive_conf`.
+- **Source check**: an archive is not uploaded if it is under
+  `backup.minBytes`, does not decompress, or is smaller than the off-site file
+  of the same name, so a damaged local file cannot replace a good copy.
 - **Success** is the copy listed at exactly the source size and at least
   `backup.minBytes`. Only then are files in `world/` outside the newest set
   deleted, permanently and by exact name; nothing outside `world/` is touched.
+- **Expiry hold**: nothing is deleted, and the Job fails, while the newest
+  archive's `.meta` has no chunk count, counts more than
+  `backup.retention.regressPercent` under the most held off-site, or records
+  chunks in the world-loss ledger. An acknowledged `baseline`
+  ([Backup retention](#backup-retention)) releases it. Held copies accumulate
+  until the size budget refuses further uploads.
+- **Speed**: `backup.offsite.bandwidthLimit` caps the upload.
 - **Metrics**: `backup_job=<release>-backup-offsite`, `artifact="world"`, from
   an exporter on port 9104, plus `offsite_remote_used_bytes` and
   `offsite_remote_free_bytes`. A failed run keeps the last good freshness value.
-- **Enabling**: create the Vault document, set the flag, and wait for the
-  ExternalSecret to read `SecretSynced` before the 05:10 run.
+- **Enabling**:
+  1. Keep the two crypt passwords somewhere outside the cluster and its Vault,
+     such as a password manager. Without them the copies cannot be read, and
+     losing the cluster is when they are needed.
+  2. With the same `drive_conf`, copy one archive up by hand, download it to
+     another machine, decrypt it and open it.
+  3. Create the Vault document, set the flag, and wait for the ExternalSecret
+     to read `SecretSynced` before the 05:10 run.
 
 Tested by `tools/tests/test-backup-offsite.sh` (needs docker).
 

@@ -8,6 +8,11 @@
 {{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.minBytes)) }}
 {{- fail "backup.minBytes must be plain bytes, e.g. \"104857600\": the off-site job compares it as an integer" }}
 {{- end }}
+{{- with .Values.backup.offsite.bandwidthLimit }}
+{{- if not (regexMatch "^([0-9]+[KMG]|off)$" (toString .)) }}
+{{- fail "backup.offsite.bandwidthLimit must be bytes per second such as \"2M\", \"off\" or empty" }}
+{{- end }}
+{{- end }}
 {{- if lt (int .Values.backup.offsite.keep) 1 }}
 {{- fail "backup.offsite.keep must be at least 1" }}
 {{- end }}
@@ -82,8 +87,18 @@ spec:
                 # what decides whether a large archive gets copied.
                 - name: RCLONE_DRIVE_CHUNK_SIZE
                   value: 64M
+                {{- with .Values.backup.offsite.bandwidthLimit }}
+                - name: RCLONE_BWLIMIT
+                  value: {{ . | quote }}
+                {{- end }}
                 - name: BACKUP_JOB
                   value: {{ include "backupOffsite.name" . }}
+                - name: REGRESS_PCT
+                  value: {{ .Values.backup.retention.regressPercent | quote }}
+                # The backup job's acknowledgements, so an intended shrink
+                # releases both holds at once.
+                - name: ACK_DIR
+                  value: /ack
                 - name: SRC
                   value: /backup
                 - name: DEST
@@ -126,6 +141,9 @@ spec:
                 - name: rclone-offsite
                   mountPath: /rclone-offsite
                   readOnly: true
+                - name: retention-ack
+                  mountPath: /ack
+                  readOnly: true
                 - name: tmp
                   mountPath: /tmp
                 - name: result
@@ -163,7 +181,16 @@ spec:
                   # good one, so whichever half this run did not produce is
                   # carried over from what is published now. A missing
                   # ConfigMap is the first run, not an error.
-                  old="$(kubectl get configmap "$METRICS_CM" -n "$NS" -o 'jsonpath={.data.offsite\.prom}' 2>/dev/null)" || old=""
+                  # A read that fails is not an empty one: publishing over it
+                  # would erase whatever this run has no new value for.
+                  if ! old="$(kubectl get configmap "$METRICS_CM" -n "$NS" --ignore-not-found -o 'jsonpath={.data.offsite\.prom}')"; then
+                    if [ ! -s /result/world.prom ] || [ ! -s /result/world.gauges ]; then
+                      echo "FATAL: cannot read the published metrics; leaving them as they are" >&2
+                      cat /result/failed >&2
+                      exit 1
+                    fi
+                    old=""
+                  fi
                   if [ -s /result/world.prom ]; then
                     fresh="$(cat /result/world.prom)"
                   else
@@ -217,6 +244,10 @@ spec:
               persistentVolumeClaim:
                 claimName: {{ include "backup.name" . }}
                 readOnly: true
+            - name: retention-ack
+              configMap:
+                name: {{ include "backup.retentionAckConfigMap" . }}
+                optional: true
             - name: rclone-offsite
               secret:
                 secretName: {{ .Values.backup.offsite.secretName }}
