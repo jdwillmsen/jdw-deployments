@@ -97,6 +97,10 @@ assert equip.count("run tp @s") == 18
 # A miner's quarry is refilled row by row, skipping rows its unit is in or beside.
 assert restock.count("unless entity @a[name=") == 30, restock.count("unless entity @a[name=")
 assert "unit_kit/restock" in cm["tick.mcfunction"]
+# The kit chest's swords come back once a minute, beside the bread's slot.
+for slot in range(18, 26):
+    line = f"replaceitem block 3 64 -403 slot.container {slot} iron_sword 1"
+    assert restock.count(line) == 1 and line not in equip, slot
 
 # A dead unit keeps its kit: the world rule is set once, ever, and then left to
 # whoever changes it by hand.
