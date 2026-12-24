@@ -1,0 +1,111 @@
+{{- if .Values.heartbeat.enabled }}
+{{- if not .Values.joinProbe.enabled }}
+{{- fail "heartbeat.enabled needs joinProbe.enabled: the probe's reading is what it reports" }}
+{{- end }}
+{{- $name := printf "%s-heartbeat" .Release.Name }}
+# Tells an outside service that players can join, so that silence raises the
+# alarm. Everything else that alerts runs on this cluster and this uplink, and
+# cannot report the loss of either.
+#
+# It reads the join probe and calls out: no console, no Kubernetes API, and
+# nothing here is part of the server's pod.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault
+    kind: ClusterSecretStore
+  target:
+    name: {{ $name }}
+    creationPolicy: Owner
+  data:
+    - secretKey: ping_url
+      remoteRef:
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
+        key: {{ .Values.heartbeat.vaultKey }}
+        property: {{ .Values.heartbeat.vaultProperty }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+data:
+  heartbeat.py: |
+{{ .Files.Get "scripts/heartbeat.py" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ $name }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  # Never two pingers at once: the service limits how often one check is pinged.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+      annotations:
+        checksum/script: {{ .Files.Get "scripts/heartbeat.py" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: heartbeat
+          image: {{ .Values.heartbeat.image }}
+          command: ["python3", "/opt/heartbeat/heartbeat.py"]
+          env:
+            - name: METRICS_URL
+              value: "http://{{ include "joinProbe.name" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.joinProbe.port }}/metrics"
+            - name: PING_URL_FILE
+              value: /etc/heartbeat/ping_url
+            - name: CHECK_SECONDS
+              value: {{ .Values.heartbeat.checkSeconds | quote }}
+            - name: PING_SECONDS
+              value: {{ .Values.heartbeat.pingSeconds | quote }}
+            - name: MAX_AGE_SECONDS
+              value: {{ .Values.heartbeat.maxAgeSeconds | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+{{- toYaml .Values.heartbeat.resources | nindent 12 }}
+          volumeMounts:
+            - name: script
+              mountPath: /opt/heartbeat
+              readOnly: true
+            - name: address
+              mountPath: /etc/heartbeat
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: {{ $name }}
+        - name: address
+          secret:
+            secretName: {{ $name }}
+            defaultMode: 0440
+{{- end }}

@@ -1192,6 +1192,48 @@ is what pages if it does not recover. `crew-lab` has the same watchdog;
 The `crew-lab`, `proving-grounds` and `fwb-seed` charts share the probe
 behaviour above and point here from their `values.yaml`.
 
+## Unjoinable heartbeat
+
+The alerts above all leave from this cluster, over this uplink. The heartbeat
+(`templates/heartbeat.yaml`, off until `heartbeat.enabled`) is the one signal
+that survives losing either: a pod pings a
+[Healthchecks.io](https://healthchecks.io/docs/) check while the join probe's
+reading is joinable and under 3 minutes old, at most 5 minutes apart, and the
+service emails the owner when the pings stop. With Period 5 minutes and Grace
+Time 30 minutes on the check, the mail goes out 30 to 36 minutes after the last
+join that worked. Only success is sent, with no body.
+
+The mail means "no good reading for 30 minutes", so it also covers the join
+probe, the heartbeat pod, the cluster, its node, power or internet link being
+down. A restart, a backup, the census or an ordinary update is over long before
+that.
+
+**The address is a credential**: whoever has it can keep the check green. It
+lives in Vault at `minecraft-fwb`, property `healthchecks_ping_url`, and the
+script logs only an error's type. Write the value to Vault before setting
+`heartbeat.enabled`. `patch` it in; a `put` would drop the other properties.
+
+**Planned maintenance.** Under 30 minutes, do nothing. Longer, pause the check
+on the site. A paused check resumes on the next ping, so it re-arms by itself
+once players can join again; if the server comes up and goes down again during
+the work, pause it again. To keep it paused regardless, set "Ignore the ping,
+stay in the paused state" under its Filtering Rules, and remember to resume it.
+
+**What it cannot see.** The probe asks the NetherNet signaling endpoint from
+inside the network. A broken gameplay UDP route, port forward, DNAT or public
+address, a failing Xbox sign-in, or a version the clients have moved past
+(`joinProbe.protocol` is unset) all leave it green. The agent's and bots'
+sessions are not added as a second condition: they dial the same LAN address,
+so they say nothing about the public route, a session already up outlives a
+route that stops taking new ones, and a held Microsoft account would mail
+"down" about a server anyone can join.
+
+**Why it reads the probe directly.** Asking Prometheus for the same series needs
+a new egress rule to `monitoring` and makes a Prometheus restart look like an
+outage. An always-firing alert routed from Alertmanager to the check needs
+configuration in the platform repository and relies on repeat timing for the
+ping.
+
 ## Save holds and stops
 
 A `stop` sent while world saving is paused never finishes: the server stops

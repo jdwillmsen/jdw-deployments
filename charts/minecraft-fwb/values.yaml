@@ -1973,6 +1973,44 @@ joinProbe:
       memory: 128Mi
       cpu: 100m
 
+# Emails the owner when nobody has been able to join for 30 minutes, including
+# when the whole cluster, its power or its internet link is down. The pod pings
+# a Healthchecks.io check only while the join probe's reading is fresh and
+# joinable; the service sends the mail when the pings stop. The check there
+# must be set to Period 5 minutes and Grace Time 30 minutes.
+#
+# The probe's limits are this check's limits: it asks the signaling endpoint
+# from inside the network, not the gameplay route, the public route or a login.
+heartbeat:
+  # Off until the ping address is in Vault: enabled without it, the
+  # ExternalSecret fails to sync and the pod waits for its Secret.
+  enabled: false
+
+  image: alpine/k8s:1.37.2
+
+  # Where the ping address is read from, under the Vault mount.
+  vaultKey: minecraft-fwb
+  vaultProperty: healthchecks_ping_url
+
+  # A ping goes out at the first check at least pingSeconds after the last one,
+  # so they are at most pingSeconds + checkSeconds = 5 minutes apart. That is
+  # the check's Period, and what makes the alert at least 30 minutes late
+  # rather than 30 minutes after a ping that was already old.
+  checkSeconds: 60
+  pingSeconds: 240
+
+  # Three probe intervals. An older reading means the probe has stopped, and
+  # nothing is known.
+  maxAgeSeconds: 180
+
+  resources:
+    requests:
+      memory: 32Mi
+      cpu: 10m
+    limits:
+      memory: 96Mi
+      cpu: 100m
+
 # Reads the world and reports which 9x9-chunk regions have hit Bedrock's mob
 # spawn cap -- the question "why is nothing spawning near my base" turned into
 # something reproducible. Takes a fresh snapshot through the server's own save
