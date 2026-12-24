@@ -2513,7 +2513,18 @@ map:
     #
     # 1.53.0 lets "and N more" in the player details' tallies open to every
     # row.
-    tag: "1.53.0"
+    #
+    # 1.54.10 draws the firework star and the shelf mushroom. Its first start
+    # makes the pictures again, serving the old ones until then. 1.55.0 sorts,
+    # filters and pages the player list and the tallies, and holds a refresh
+    # back for a minute after a player joins, five at most, so saving is not
+    # paused while they load in.
+    #
+    # 1.57.0 groups the player details under a summary strip, marks low health
+    # and nearly broken gear, keeps the admins when the bridge answers with no
+    # list, and refuses a sixth passkey before the device makes one. The
+    # map's own renderer, new in 1.56.0, stays off: RENDERER is not set.
+    tag: "1.57.0"
     pullPolicy: IfNotPresent
 
   # What the route publishes: the page, the login, and the map API and tiles
