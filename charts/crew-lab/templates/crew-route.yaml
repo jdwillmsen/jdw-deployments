@@ -107,6 +107,11 @@ spec:
             type: Exact
             value: /v1/appearance
           method: POST
+        # Stored metric history, not the /metrics scrape; crew-control asks for sign-in.
+        - path:
+            type: Exact
+            value: /v1/metrics/query
+          method: GET
         - path:
             type: PathPrefix
             value: /static
