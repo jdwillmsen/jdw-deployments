@@ -57,8 +57,10 @@ echo "ok: a second image key is rejected"
 
 printf 'a: {k: 1, "k": 2}\n' > "$work/quoted.yaml"
 if check "$work/quoted.yaml" >/dev/null; then fail "a quoted repeat of a key passed"; fi
-printf 'x: &x {k: 1}\ny: &y {j: 1}\nz:\n  <<: *x\n  <<: *y\n  k: 2\n' > "$work/merge.yaml"
+printf 'x: &x {k: 1}\nz:\n  <<: *x\n  k: 2\n' > "$work/merge.yaml"
 check "$work/merge.yaml" || fail "a merge key override was rejected"
+printf 'x: &x {k: 1}\ny: &y {j: 1}\nz:\n  <<: *x\n  <<: *y\n' > "$work/two-merges.yaml"
+if check "$work/two-merges.yaml" >/dev/null; then fail "a second merge key passed"; fi
 : > "$work/empty.yaml"
 if check "$work/empty.yaml" >/dev/null; then fail "empty input passed"; fi
-echo "ok: quoted repeats and empty input fail, merge keys pass"
+echo "ok: quoted repeats, second merge keys and empty input fail; one merge passes"
