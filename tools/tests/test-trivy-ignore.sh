@@ -73,6 +73,39 @@ print(sorted(m["CauseMetadata"].get("StartLine", 0)
              for m in r.get("Misconfigurations", [])))' "$work/$1.json"
 }
 
+# The policy cannot tell which container a root CHOWN finding belongs to, so
+# hold the charts to having only the one it was decided for.
+chown_only_on_share_owner() {
+  local chart values
+  for chart in "$work"/tree/charts/*/; do
+    for values in "$chart"values*.yaml; do
+      helm template "$(basename "$chart")" "$chart" -f "${chart}values.yaml" -f "$values" >"$work/render.yaml" ||
+        fail "$(basename "$chart") did not render with $(basename "$values")"
+      python3 - "$work/render.yaml" "$(basename "$chart")" <<'PY' || return 1
+import sys, yaml
+
+def containers(node):
+    if isinstance(node, dict):
+        for key in ("containers", "initContainers"):
+            yield from node.get(key) or []
+        for value in node.values():
+            yield from containers(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from containers(value)
+
+bad = sorted({c["name"] for d in yaml.safe_load_all(open(sys.argv[1])) for c in containers(d)
+              if "CHOWN" in (((c.get("securityContext") or {}).get("capabilities") or {}).get("add") or [])
+              and (sys.argv[2], c["name"]) != ("crew-lab", "share-owner")})
+if bad:
+    print(f"{sys.argv[2]}: CHOWN added by {', '.join(bad)}")
+    sys.exit(1)
+PY
+    done
+  done
+}
+chown_only_on_share_owner || fail "a container the policy was not decided for adds CHOWN"
+
 # Moving rendered lines down is what re-raised the dismissed alerts.
 mutate shifted 's/^  namespace: {{ $.Release.Namespace }}$/&\n  annotations:\n    shift: "yes"/'
 scan moved --ignore-policy ''
@@ -98,7 +131,19 @@ reported registry '^KSV-0125.*share-owner' "an image from another account went u
 mutate dockerhub "s#$sidecar#image: somebody/tool:1#"
 reported dockerhub '^KSV-0125.*share-owner' "another Docker Hub image went unreported"
 
-mutate quoted "s#$sidecar#image: ghcr.io/somebody-else/tool:1\\n          args:\\n            - |\\n              image: alpine/k8s:1#"
+mutate quoted "s#$sidecar#image: ghcr.io/somebody-else/tool:1\\n          args:\\n            - |\\n              image: alpine/k8s:1.37.4#"
 reported quoted '^KSV-0125.*share-owner' "a quoted trusted image vouched for another"
+
+mutate floating "s#$sidecar#image: alpine/k8s:latest#"
+reported floating '^KSV-0125.*share-owner' "a floating third-party tag went unreported"
+
+mutate partial "s#$sidecar#image: itzg/minecraft-bedrock-server:2026#"
+reported partial '^KSV-0125.*share-owner' "a partial third-party tag went unreported"
+
+cp "$work/template" "$template"
+sed -i 's/drop: \["ALL"\]$/&\n              add: ["CHOWN"]/' "$template"
+if chown_only_on_share_owner >/dev/null; then
+  fail "CHOWN on another container passed the guard"
+fi
 
 echo "PASS: $(wc -l <"$work/removed") of $(wc -l <"$work/without") findings decided against, $(wc -l <"$work/with") still reported"
