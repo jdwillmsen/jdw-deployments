@@ -3,8 +3,9 @@
 # anyone hears of it. Same ruler and namespace constraint as
 # world-integrity-loki-rule.yaml.
 #
-# Three reports inside 16 minutes means three five-minute runs found it, so a
-# brief readiness dip or an in-place restart does not page.
+# A run repeats its line, so runs are counted rather than lines: three inside 16
+# minutes means three five-minute runs found it, and a brief readiness dip or an
+# in-place restart does not page.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -20,7 +21,7 @@ data:
         rules:
           - alert: JdwillmsenMinecraftWorldVolumeReadOnly
             expr: |
-              sum(count_over_time({namespace="{{ .Release.Namespace }}", container="recovery"} |= `"event":"read_only_volume","pod":"{{ include "backup.serverPod" . }}"` [16m])) >= 3
+              count(sum by (run) (count_over_time({namespace="{{ .Release.Namespace }}", container="recovery"} |= `"event":"read_only_volume","pod":"{{ include "backup.serverPod" . }}"` | json run="run" [16m]))) >= 3
             labels:
               severity: critical
               tenant: jdwillmsen
@@ -31,7 +32,7 @@ data:
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/minecraft-fwb-joinability-runbook.md#volume-read-only"
           - alert: JdwillmsenMinecraftServerStaleRevision
             expr: |
-              sum(count_over_time({namespace="{{ .Release.Namespace }}", container="recovery"} |= `"event":"stale_revision","pod":"{{ include "backup.serverPod" . }}"` [16m])) >= 3
+              count(sum by (run) (count_over_time({namespace="{{ .Release.Namespace }}", container="recovery"} |= `"event":"stale_revision","pod":"{{ include "backup.serverPod" . }}"` | json run="run" [16m]))) >= 3
             labels:
               severity: critical
               tenant: jdwillmsen

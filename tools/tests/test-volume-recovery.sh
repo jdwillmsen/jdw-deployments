@@ -42,7 +42,9 @@ rules = yaml.safe_load(one("ConfigMap", "-volume-recovery-loki-rules")["data"]["
 rules = {r["alert"]: r for r in rules["groups"][0]["rules"]}
 assert len(rules) == 2, sorted(rules)
 for name, r in rules.items():
-    assert r["expr"].strip().endswith("[16m])) >= 3"), "%s must need three runs: %s" % (name, r["expr"])
+    expr = r["expr"].strip()
+    assert expr.startswith("count(sum by (run) (") and expr.endswith("| json run=\"run\" [16m]))) >= 3"), \
+        "%s must need three runs, not three lines: %s" % (name, expr)
     assert 'container="%s"' % c["name"] in r["expr"], name
     assert r["labels"]["severity"] == "critical" and r["labels"]["tenant"] == "jdwillmsen", name
     for event in ("read_only_volume", "stale_revision"):
@@ -91,7 +93,7 @@ run() {
   local out rc=0
   out="$(timeout 20 env PATH="$work/bin:$PATH" STATE_DIR="$work/state" \
       SERVER_POD=server-0 SERVER_STATEFULSET=server SERVER_CONTAINER=server \
-      SIGNATURE="$(cat "$work/signature")" "$@" bash "$work/recovery.sh" 2>&1)" || rc=$?
+      SIGNATURE="$(cat "$work/signature")" REPORT_SECONDS=0 HOSTNAME=run-a "$@" bash "$work/recovery.sh" 2>&1)" || rc=$?
   [ "$rc" -eq 0 ] || fail "the job exited $rc: $out"
   [ ! -e "$work/state/forbidden" ] || fail "the job did more than read and report: $(cat "$work/state/forbidden")"
   printf '%s\n' "$out"
@@ -121,7 +123,8 @@ ro='server.properties: Read-only file system'
 for line in "$ro" \
     "/opt/bedrock-entry.sh: line 12: server.properties: Read-only file system" \
     "cp: cannot create regular file 'allowlist.json': Read-only file system" \
-    "open server.properties: read-only file system"; do
+    "open server.properties: read-only file system" \
+    "Failed to write server.properties: Read-only file system"; do
   reports "read-only volume: $line" read_only_volume FAKE_READY=false FAKE_LOGS="$line"
 done
 
@@ -135,6 +138,13 @@ for line in \
   quiet "player text is not the volume: $line" FAKE_READY=false FAKE_LOGS="$line"
 done
 
+out="$(run FAKE_READY=false FAKE_LOGS="$ro" REPORT_SECONDS=4)"
+[ "$(grep -c '"event":"read_only_volume".*"run":"run-a"' <<<"$out")" -ge 2 ] \
+  || fail "a finding must be repeated for the log shipper: $out"
+[ "$(grep -c '"kind":"Event"' <<<"$out")" = 1 ] || fail "one Kubernetes event per run: $out"
+echo "  ok: a finding is repeated, with its run, and recorded once"
+reports "a match early in a long log is kept" read_only_volume \
+  FAKE_READY=false FAKE_LOGS="$ro"$'\n'"$(head -c 100000 /dev/zero | tr '\0' x)"
 reports "superseded revision" stale_revision FAKE_READY=false FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
 reports "read-only outranks a superseded revision" read_only_volume \
   FAKE_READY=false FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new FAKE_LOGS="$ro"
