@@ -16,7 +16,10 @@ for d in yaml.safe_load_all(sys.stdin):
         print(d['spec']['jobTemplate']['spec']['template']['spec']['containers'][0]['args'][0])
 " > "$work/job.sh"
 [ -s "$work/job.sh" ] || fail "the chart renders no daily-restart script"
-if render --set dailyRestart.enabled=false | grep -q daily-restart; then fail "disabled still renders objects"; fi
+# Rendered to a file: piped into grep -q, a match kills helm, pipefail turns
+# that into "not found", and this check could never fail.
+render --set dailyRestart.enabled=false > "$work/off.yaml"
+if grep -q daily-restart "$work/off.yaml"; then fail "disabled still renders objects"; fi
 
 echo -n test-ns > "$work/namespace"
 sed -i "s|/var/run/secrets/kubernetes.io/serviceaccount/namespace|$work/namespace|; s/SECONDS + 120 /SECONDS + 2 /; s/sleep 3$/sleep 0.2/" "$work/job.sh"
