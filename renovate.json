@@ -68,8 +68,7 @@
     {
       "description": "The crew lab's worker. A bump recreates crew pods, which reconnect on their own, and never touches a server or its volume. That is what makes it safe to merge unattended. The FWB AFK bot that runs crew is narrowed by the rule after the afk bot rule.",
       "matchPackageNames": [
-        "ghcr.io/jdwillmsen/minecraft-crew",
-        "ghcr.io/jdwillmsen/minecraft-crew-raknet"
+        "ghcr.io/jdwillmsen/minecraft-crew"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -118,7 +117,8 @@
     {
       "description": "The crew lab's Bedrock server is held at 1.26.60.6, and its crew image stays on the release that matches it. Without this the lab crew rule above would merge a newer one unattended.",
       "matchPackageNames": [
-        "ghcr.io/jdwillmsen/minecraft-crew"
+        "ghcr.io/jdwillmsen/minecraft-crew",
+        "ghcr.io/jdwillmsen/minecraft-crew-raknet"
       ],
       "matchFileNames": [
         "charts/crew-lab/values.yaml"

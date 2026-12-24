@@ -236,4 +236,19 @@ reps = {d["metadata"]["name"]: d["spec"]["replicas"]
 assert reps == {**{"crew-23": 1, "crew-27": 1}, **{k: (0 if k == "crew-02" else 1) for k in {"crew-01": "Agate", "crew-02": "Basalt", "crew-03": "Cobble", "crew-04": "Dusty", "crew-05": "Ember", "crew-06": "Flint", "crew-07": "Gravel", "crew-08": "Hazel", "crew-09": "Ingot", "crew-10": "Jasper", "crew-11": "Kettle", "crew-12": "Loam", "crew-13": "Marble", "crew-14": "Nugget", "crew-15": "Onyx", "crew-16": "Pebble", "crew-17": "Quartz", "crew-18": "Rusty", "crew-19": "Slate", "crew-20": "Tinder", "crew-21": "Umber", "crew-22": "Vein", "crew-24": "Xeno", "crew-25": "Yarrow", "crew-26": "Zinc"}}}, reps
 PY
 
+# A lab crew bump restarts every unit at once, so Renovate must neither merge
+# nor propose one.
+python3 - "$here/renovate.json" <<'PY' || fail "Renovate can update the lab's crew image"
+import json, sys
+rules = json.load(open(sys.argv[1]))["packageRules"]
+for name in ("ghcr.io/jdwillmsen/minecraft-crew", "ghcr.io/jdwillmsen/minecraft-crew-raknet"):
+    lab = [r for r in rules if name in r.get("matchPackageNames", [])
+           and r.get("matchFileNames", ["charts/crew-lab/values.yaml"]) == ["charts/crew-lab/values.yaml"]]
+    off = [i for i, r in enumerate(lab) if r.get("enabled") is False]
+    assert off, f"{name}: no rule turns its lab updates off"
+    assert not any(r.get("enabled") for r in lab[off[-1] + 1:]), f"{name}: a later rule turns them back on"
+    if name.endswith("-raknet"):
+        assert not any(r.get("automerge") for r in lab), f"{name}: a rule automerges it"
+PY
+
 echo "PASS: crew units render as expected"
