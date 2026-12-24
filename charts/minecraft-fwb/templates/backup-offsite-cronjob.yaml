@@ -2,6 +2,12 @@
 {{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.offsite.driveBudgetBytes)) }}
 {{- fail "backup.offsite.driveBudgetBytes must be plain bytes, e.g. \"6442450944\" for 6Gi: the job does not parse Gi suffixes" }}
 {{- end }}
+{{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.offsite.driveWorldBudgetBytes)) }}
+{{- fail "backup.offsite.driveWorldBudgetBytes must be plain bytes, e.g. \"4294967296\" for 4Gi: the job does not parse Gi suffixes" }}
+{{- end }}
+{{- if gt (int64 .Values.backup.offsite.driveWorldBudgetBytes) (int64 .Values.backup.offsite.driveBudgetBytes) }}
+{{- fail "backup.offsite.driveWorldBudgetBytes must not exceed driveBudgetBytes" }}
+{{- end }}
 {{- if not (regexMatch "^[0-9]+$" (toString .Values.backup.offsite.driveMinFreeBytes)) }}
 {{- fail "backup.offsite.driveMinFreeBytes must be plain bytes, e.g. \"4294967296\" for 4Gi: the job does not parse Gi suffixes" }}
 {{- end }}
@@ -113,6 +119,8 @@ spec:
                   value: {{ .Values.backup.offsite.keep | quote }}
                 - name: DRIVE_BUDGET_BYTES
                   value: {{ .Values.backup.offsite.driveBudgetBytes | quote }}
+                - name: DRIVE_WORLD_BUDGET_BYTES
+                  value: {{ .Values.backup.offsite.driveWorldBudgetBytes | quote }}
                 - name: DRIVE_MIN_FREE_BYTES
                   value: {{ .Values.backup.offsite.driveMinFreeBytes | quote }}
                 - name: MIN_BYTES

@@ -156,6 +156,7 @@ run() {
     -e SRC=/w/data/backup -e DEST=offsite-drive-crypt:world \
     -e DRIVE_RAW=offsite-drive:jdwlabs-offsite -e DRIVE_ROOT=offsite-drive: \
     -e KEEP=2 -e REGRESS_PCT=2 -e ACK_DIR=/w/data/ack -e DRIVE_BUDGET_BYTES="${BUDGET:-100000000}" \
+    -e DRIVE_WORLD_BUDGET_BYTES="${WORLD_BUDGET:-${BUDGET:-100000000}}" \
     -e DRIVE_MIN_FREE_BYTES="${MIN_FREE:-1000}" -e MIN_BYTES="$(cat "$work/minbytes")" \
     -e MAX_AGE_SECONDS=129600 -e BACKUP_JOB=minecraft-fwb-prd-backup-offsite \
     "$IMG" /w/backup-offsite.sh > "$work/last.log" 2>&1
@@ -289,4 +290,38 @@ archive 20261212T040059Z 2000000
 sed -i 's/^lost=0$/lost=5/' "$SRC/fwb-20261212T040059Z.tar.gz.meta"
 run
 check "a world with chunks in the loss ledger expires nothing" "$(have 20261210T040059Z)" 1
+# A valid archive that is merely smaller than the good copy of its name.
+fresh
+good="$(off_bytes 20261211T040059Z)"
+archive 20261211T040059Z 1500000
+run
+check "a smaller but valid archive does not overwrite the good copy" "$(off_bytes 20261211T040059Z)" "$good"
+
+# Held copies pile up until there is no room for another.
+full() { BUDGET=7000000 run; }
+fresh
+archive 20261212T040059Z 2000000 10
+full
+archive 20261213T040059Z 2000000 10
+full
+check "a full budget under a hold deletes nothing" \
+  "$(have 20261210T040059Z)$(have 20261211T040059Z)$(have 20261212T040059Z)$(have 20261213T040059Z)" 1110
+check "and says the expiry is held" "$(grep -c 'expiry held' "$work/data/result/failed" || :)" 1
+echo 20261212T040059Z > "$work/data/ack/baseline"
+full
+check "an acknowledged baseline frees room and the upload lands" \
+  "$(have 20261210T040059Z)$(have 20261211T040059Z)$(have 20261212T040059Z)$(have 20261213T040059Z)" 0011
+check "with no failure" "$(failed)" 0
+
+# The world may not grow into the share the database dumps need.
+fresh
+archive 20261212T040059Z 2000000 10
+WORLD_BUDGET=5000000 run
+check "a world copy past its own share is refused" "$(have 20261212T040059Z)" 0
+check "and the refusal names the share" "$(grep -c 'share' "$work/data/result/failed" || :)" 1
+fresh
+archive 20261212T040059Z 2000000
+BUDGET=999999999999999 WORLD_BUDGET=100000000 run
+check "free space the dumps have yet to use is held back for them" \
+  "$(grep -c 'leaves less than' "$work/data/result/failed" || :)$(have 20261212T040059Z)" 10
 echo "all backup-offsite checks passed"

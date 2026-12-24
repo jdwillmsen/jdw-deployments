@@ -752,6 +752,10 @@ backup:
     # dumps: two archives (~0.9 GB each), about 1.2 GB of dumps, and room for
     # the extra archive held while a new one lands.
     driveBudgetBytes: "6442450944"
+    # The most world/ may hold of that. The rest is the database dumps', which
+    # this job can then never crowd out, also not out of the account's free
+    # space. 4 GiB holds the two kept archives, one landing and one spare.
+    driveWorldBudgetBytes: "4294967296"
     # Free space the account must still have after an upload, so this job can
     # never be why the owner's other Drive data stops saving.
     driveMinFreeBytes: "4294967296"

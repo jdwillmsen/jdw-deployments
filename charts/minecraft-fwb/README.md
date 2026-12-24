@@ -1246,9 +1246,11 @@ encrypted client-side by rclone crypt, so Drive holds only ciphertext under
   ExternalSecret from Vault `kv/rclone-offsite`, property `drive_conf`. It
   defines `offsite-drive` (type drive, scope `drive.file`) and
   `offsite-drive-crypt` (crypt over `offsite-drive:jdwlabs-offsite`).
-- **Size budget**: `backup.offsite.driveBudgetBytes` caps the whole folder and
-  `driveMinFreeBytes` is the free space the account must keep after the upload.
-  Both are plain bytes. A run that would break either, or cannot read them,
+- **Size budget**: `backup.offsite.driveBudgetBytes` caps the whole folder,
+  `driveWorldBudgetBytes` caps `world/` within it so the database dumps always
+  have the rest, and `driveMinFreeBytes` is the free space the account must keep
+  after the upload, on top of what of that rest the dumps have not used yet.
+  All are plain bytes. A run that would break either, or cannot read them,
   uploads nothing and fails.
 - **Same OAuth client**: under the `drive.file` scope the budget only counts
   files the same OAuth client created, so the database dump job and this job
@@ -1263,8 +1265,15 @@ encrypted client-side by rclone crypt, so Drive holds only ciphertext under
   archive's `.meta` has no chunk count, counts more than
   `backup.retention.regressPercent` under the most held off-site, or records
   chunks in the world-loss ledger. An acknowledged `baseline`
-  ([Backup retention](#backup-retention)) releases it. Held copies accumulate
-  until the size budget refuses further uploads.
+  ([Backup retention](#backup-retention)) releases the two chunk-count holds,
+  not the ledger one: each `.meta` keeps the ledger total of its night, so
+  acknowledge the loss in the map
+  (`POST /internal/v1/world/acknowledge`,
+  [World chunk loss](#world-chunk-loss)), and the hold
+  ends with the next archive taken after that.
+- **Held copies** accumulate until `world/` fills its share. Once the hold is
+  lifted, a run short of room deletes older copies before uploading, keeping
+  `keep` of them with the best among those.
 - **Speed**: `backup.offsite.bandwidthLimit` caps the upload.
 - **Metrics**: `backup_job=<release>-backup-offsite`, `artifact="world"`, from
   an exporter on port 9104, plus `offsite_remote_used_bytes` and
