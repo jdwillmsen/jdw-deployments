@@ -89,6 +89,22 @@ needs the tenant quota raised, or a smaller limit for every unit.
 Set `replicas: 0` on one unit to stop it without deleting its volume;
 `crew.replicas` is the default for the rest.
 
+### A pod that never resolves a name
+
+A crew pod can come up with a network where every lookup times out, and a
+container restart keeps that network. With `crew.dnsEviction.enabled`, a unit
+that has had no lookup answered for 5 minutes since it started writes past the
+`sizeLimit` of its `dns-evict` volume, the kubelet evicts the pod and the
+Deployment makes a new one. A unit that has resolved a name once never does
+this. It logs `dns_evict` first, and `dns_evict_held` if it already did so in
+the last hour (recorded in `/data/dns-eviction-<unit>`).
+
+The evicted pod stays listed as `Evicted`. The next change to that unit's
+Deployment removes it with its old ReplicaSet (`revisionHistoryLimit: 0`), or
+delete it by name:
+
+    kubectl -n jdwillmsen-prd get pods -l app=crew-07 --field-selector status.phase=Failed
+
 ## Squads
 
 A second squad, `lab-bravo` (`crew-24`-`crew-26`: Xeno, Yarrow, Zinc), has the same
@@ -211,7 +227,7 @@ rerun `tools/crew-lab-kit-rev.py --write`. A role no template knows, a squad on
 one of these units, or a mender with no home fails the render. Like any pack
 change it restarts the lab server (see Kit rollouts).
 
-- Probes: a startup probe on `/healthz` (five minutes), then liveness `/healthz`, readiness `/readyz`. Readiness is false while
+- Probes: a startup probe on `/healthz` (ten minutes with DNS eviction on, else five), then liveness `/healthz`, readiness `/readyz`. Readiness is false while
   the unit is dead or the server restarts, which can be long, so only liveness
   can restart the pod.
 - `/data` holds the token cache (unused offline) and the texture atlas cache.
