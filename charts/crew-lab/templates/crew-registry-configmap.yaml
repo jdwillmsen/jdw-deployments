@@ -1,0 +1,39 @@
+{{- if and .Values.crew.enabled .Values.crew.control.enabled }}
+{{- $crew := .Values.crew }}
+{{- $bedrock := index .Values "minecraft-bedrock" "minecraftServer" }}
+{{- $places := $crew.control.places }}
+{{- $returnPlace := $crew.world.returnPlace }}
+{{- $listed := false }}
+{{- range $places }}{{ if eq .id $returnPlace }}{{ $listed = true }}{{ end }}{{ end }}
+{{- if and $places $returnPlace (not $listed) }}{{ fail (printf "crew.world.returnPlace %q is not one of crew.control.places" $returnPlace) }}{{ end }}
+{{- $world := dict "id" $crew.world.id "name" $crew.world.name "kind" "lab" "level" $bedrock.levelName "server" (dict "host" (include "crew.serverHost" .) "port" (int $bedrock.serverPort)) "visibility" $crew.world.visibility "operators" $crew.world.operators }}
+{{- with $places }}{{ $_ := set $world "places" . }}{{ end }}
+{{- with $returnPlace }}{{ $_ := set $world "return_place" . }}{{ end }}
+{{- if $crew.control.world.enabled }}{{ $_ := set $world "world_db" (printf "/world/worlds/%s/db" $bedrock.levelName) }}{{ end }}
+{{- with include "crew.unitKitRev" . }}{{ $_ := set $world "kit_rev" . }}{{ end }}
+{{- $units := list }}
+{{- /* Stopped units are listed too: a unit missing from the file is taken as
+removed, which fails its unfinished work. */}}
+{{- range include "crew.units" . | fromYamlArray }}
+{{- $u := dict "id" .id "name" .name "world" $crew.world.id "url" (printf "http://%s:%v" .id $crew.statusPort) }}
+{{- with .player }}{{ $_ := set $u "player" . }}{{ end }}
+{{- with .role }}{{ $_ := set $u "role" . }}{{ end }}
+{{- with .squad }}{{ $_ := set $u "squad" . }}{{ end }}
+{{- with .squadRole }}{{ $_ := set $u "squad_role" . }}{{ end }}
+{{- $units = append $units $u }}
+{{- end }}
+# The units and the world they play in. crew-control re-reads the file and
+# refuses all of it on an unknown key or any other fault, keeping the last good
+# one (crew_registry_valid reads 0).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crew-registry
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: crew-control
+    app.kubernetes.io/component: crew-control
+data:
+  registry.yaml: |
+    {{- dict "worlds" (list $world) "units" $units | toYaml | nindent 4 }}
+{{- end }}

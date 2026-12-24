@@ -666,10 +666,25 @@ crew:
   tactics:
     training: "on"
 
+  # The world the lab's units play in, as crew-control's unit registry declares
+  # it (templates/crew-registry-configmap.yaml). The server address, level,
+  # save path, places and kit revision are rendered from their own settings.
+  # `id` is fixed for life, and crew-lab is also the world crew-control assumes
+  # for CREW_UNITS. `returnPlace` is one of control.places. `visibility` hides
+  # a world from the world list only, and `operators` is not checked yet, which
+  # crew-control warns about on each load.
+  world:
+    id: crew-lab
+    name: Crew lab
+    visibility: public
+    returnPlace: store
+    operators: [owner, josh]
+
   # The public console. It serves the page and reverse-proxies an allow-list of
   # each unit's camera routes, so the route reaches this one Service instead of
   # a unit, and the task API and metrics are never exposed. The units list
-  # above feeds it; a unit with `replicas: 0` is left out.
+  # above feeds it: the registry ConfigMap lists every unit, and CREW_UNITS,
+  # the fallback, leaves out a unit with `replicas: 0`.
   control:
     enabled: true
     image:

@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Renders the crew-lab chart and checks the unit registry crew-control reads
+# from a file. crew-control refuses the whole file on one unknown key, so the
+# keys are pinned here, and the pod must not roll when only the file changes.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+chart="$here/charts/crew-lab"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+fail() { echo "FAIL: $1"; exit 1; }
+
+render() {
+  helm template crew-lab "$chart" --namespace jdwillmsen-prd \
+    -f "$chart/values.yaml" -f "$chart/values-prd.yaml" "$@"
+}
+
+cat > "$work/check.py" <<'PY'
+import json, sys, yaml
+
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+values = yaml.safe_load(open(sys.argv[2]))
+named = lambda kind, name: next(d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name)
+
+cm = named("ConfigMap", "crew-registry")
+assert cm["metadata"]["namespace"] == "jdwillmsen-prd"
+reg = yaml.safe_load(cm["data"]["registry.yaml"])
+assert set(reg) == {"worlds", "units"}, set(reg)
+
+ctl = named("Deployment", "crew-control")
+pod = ctl["spec"]["template"]["spec"]
+c = pod["containers"][0]
+env = {e["name"]: e.get("value") for e in c["env"]}
+
+(world,) = reg["worlds"]
+assert set(world) == {"id", "name", "kind", "server", "level", "world_db", "kit_rev",
+                      "places", "return_place", "visibility", "operators"}, set(world)
+# crew-control puts a unit from CREW_UNITS in this world, so the fallback and
+# the file must agree.
+assert world["id"] == "crew-lab" and world["kind"] == "lab" and world["level"] == "crew-lab", world
+assert world["server"] == {"host": "crew-lab-minecraft-bedrock.jdwillmsen-prd.svc.cluster.local", "port": 31136}, world["server"]
+assert world["world_db"] == env["CREW_WORLD_DB"], world["world_db"]
+assert world["places"] == json.loads(env["CREW_PLACES"]), "the registry and CREW_PLACES disagree"
+assert world["return_place"] in [p["id"] for p in world["places"]], world["return_place"]
+assert world["visibility"] == "public"
+assert world["operators"] == [o["id"] for o in json.loads(env["CREW_OPERATORS"])], world["operators"]
+
+rev = next(e["value"] for ic in values["minecraft-bedrock"]["initContainers"]
+           for e in ic.get("env", []) if e["name"] == "UNIT_KIT_REV")
+assert world["kit_rev"] == rev, (world["kit_rev"], rev)
+
+declared = {u["id"]: u for u in values["crew"]["units"]}
+units = {u["id"]: u for u in reg["units"]}
+assert len(units) == len(reg["units"])
+assert sorted(units) == sorted(declared), set(declared) ^ set(units)
+for uid, u in units.items():
+    d = declared[uid]
+    want = {"id": uid, "name": d["name"], "world": "crew-lab", "url": "http://%s:8080" % uid}
+    for src, dst in (("role", "role"), ("squad", "squad"), ("squadRole", "squad_role")):
+        if src in d:
+            want[dst] = d[src]
+    assert u == want, (u, want)
+
+# The fallback is still rendered, for running units only.
+stopped = set(sys.argv[3].split(",")) - {""}
+assert [u["id"] for u in json.loads(env["CREW_UNITS"])] == sorted(set(declared) - stopped)
+
+assert env["CREW_REGISTRY_FILE"] == "/registry/registry.yaml"
+vol = next(v for v in pod["volumes"] if v["name"] == "registry")
+assert vol["configMap"] == {"name": "crew-registry"}, vol
+mount = next(m for m in c["volumeMounts"] if m["name"] == "registry")
+# A subPath mount never updates, so the directory is mounted.
+assert mount == {"name": "registry", "mountPath": "/registry", "readOnly": True}, mount
+ann = ctl["spec"]["template"]["metadata"].get("annotations") or {}
+assert not [k for k in ann if k.startswith("checksum/")], ann
+
+for uid in declared:
+    ue = {e["name"]: e.get("value") for e in named("Deployment", uid)["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert ue.get("CREW_KIT_REV") == rev, (uid, ue.get("CREW_KIT_REV"))
+PY
+
+check() { python3 "$work/check.py" "$1" "$chart/values.yaml" "${2:-}"; }
+
+render > "$work/prd.yaml"
+check "$work/prd.yaml" || fail "the registry is not rendered as expected"
+
+# A stopped unit stays declared: leaving the file would retire it.
+render --set 'crew.units[1].replicas=0' > "$work/stopped.yaml"
+check "$work/stopped.yaml" crew-02 || fail "a stopped unit left the registry"
+
+# A change to the file alone must not change crew-control's pod.
+render --set 'crew.units[0].role=chopper' --set crew.world.visibility=operators > "$work/edit.yaml"
+python3 - "$work/prd.yaml" "$work/edit.yaml" <<'PY' || fail "a registry-only change rolls crew-control"
+import sys, yaml
+def parts(path):
+    docs = [d for d in yaml.safe_load_all(open(path)) if d]
+    named = lambda kind, name: next(d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name)
+    return named("Deployment", "crew-control")["spec"], named("ConfigMap", "crew-registry")["data"]
+(before, was), (after, now) = parts(sys.argv[1]), parts(sys.argv[2])
+assert was != now, "the edit did not reach the registry"
+assert before == after
+PY
+
+# A unit on another server is not on the lab's unit-kit pack, so it has no
+# revision to report.
+render -f "$chart/values-fwb-seed-unit.yaml" > "$work/seed.yaml"
+python3 - "$work/seed.yaml" <<'PY' || fail "a unit off the lab was given the lab's kit revision"
+import sys, yaml
+dep = next(d for d in yaml.safe_load_all(open(sys.argv[1]))
+           if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "crew-23")
+assert "CREW_KIT_REV" not in [e["name"] for e in dep["spec"]["template"]["spec"]["containers"][0]["env"]]
+PY
+
+# crew-control refuses the whole file for a return place it does not list.
+if render --set crew.world.returnPlace=nowhere > /dev/null 2>&1; then
+  fail "a return place that is not one of the places rendered"
+fi
+
+render --set crew.control.enabled=false > "$work/off.yaml"
+grep -q 'name: crew-registry' "$work/off.yaml" && fail "the registry renders without crew-control"
+
+echo "PASS: the crew registry renders as expected"

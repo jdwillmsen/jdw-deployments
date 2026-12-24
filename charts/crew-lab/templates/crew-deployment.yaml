@@ -119,6 +119,14 @@ spec:
             - name: DNS_EVICT_RECORD
               value: {{ printf "/data/dns-eviction-%s" $unit.id | quote }}
             {{- end }}
+            {{- /* A unit on another server gets no unit-kit pack, so it has no
+            revision to report. */}}
+            {{- if include "crew.onLab" $unit }}
+            {{- with include "crew.unitKitRev" $ }}
+            - name: CREW_KIT_REV
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
             {{- $idle := hasKey $unit "idle" }}
             {{- if $idle }}
             {{- range list "role" "squad" "workPlan" "survival" "server" }}
