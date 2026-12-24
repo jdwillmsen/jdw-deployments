@@ -19,8 +19,9 @@ def duplicates(node, seen):
         for key, value in node.value:
             if isinstance(key, yaml.ScalarNode):
                 # Compared as text: Kubernetes turns every key into a string,
-                # so 1 and "1" collide. A repeated merge key is allowed.
-                if key.value in keys and key.tag != "tag:yaml.org,2002:merge":
+                # so 1 and "1" collide. A second merge key counts too, since
+                # Trivy drops the file for that as well.
+                if key.value in keys:
                     yield key.value, key.start_mark.line + 1
                 keys.add(key.value)
             yield from duplicates(value, seen)
