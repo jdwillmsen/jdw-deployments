@@ -2513,7 +2513,7 @@ map:
     #
     # 1.53.0 lets "and N more" in the player details' tallies open to every
     # row.
-    tag: "1.53.0"
+    tag: "1.54.10"
     pullPolicy: IfNotPresent
 
   # What the route publishes: the page, the login, and the map API and tiles
