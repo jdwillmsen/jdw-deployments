@@ -201,7 +201,7 @@ g_trivy() {
   # Advisory in CI (fail-on-findings defaults false), so advisory here: the
   # exit code is deliberately not propagated. Findings are printed to be read,
   # not to block a merge on a posture this repo has already triaged.
-  docker run --rm -v "$here:/repo" aquasec/trivy:latest fs /repo \
+  docker run --rm -v "$here:/repo" -w /repo aquasec/trivy:latest fs /repo \
     --scanners vuln,misconfig,secret --severity CRITICAL,HIGH --quiet --exit-code 0
 }
 

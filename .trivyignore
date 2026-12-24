@@ -31,12 +31,15 @@ KSV-0020
 # volumes, not a default nobody looked at.
 KSV-0021
 
-# Deliberately NOT ignored, and dismissed per instance instead:
+# Decided for some workloads only, in .trivy/ignore.rego:
 #
-#   KSV-0125  restrict images to trusted registries. Everything here is
-#             ghcr.io/jdwillmsen, which Trivy's default list does not know --
-#             but a template pulling from a registry nobody controls is exactly
-#             what this rule should stop, so it stays able to.
+#   KSV-0125  restrict images to trusted registries, for the repositories
+#             named there. A template pulling from anywhere else is still
+#             reported.
+#
+#   KSV-0022, KSV-0105, KSV-0106  the crew units' root CHOWN init container.
+#
+# Deliberately NOT ignored, and dismissed per instance instead:
 #
 #   KSV-0049  manage configmaps. The backup job's grant is scoped by
 #             resourceNames to the single metrics ConfigMap it writes, and only
