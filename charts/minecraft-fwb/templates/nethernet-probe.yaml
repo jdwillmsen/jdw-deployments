@@ -7,7 +7,7 @@
 # pod and liveness is off on purpose (see values.yaml). Neither sees a dead
 # node or a NodePort that stopped being routed, and a server that dies leaves
 # the pod to be restarted by nothing. The `minecraft_status_*` series cannot
-# stand in: the exporter pings over RakNet only and reads 0 under NetherNet.
+# stand in: the exporter runs in that same pod and also dials loopback.
 #
 # blackbox's tcp_connect against the signaling NodePort closes that gap: it is
 # the same connect a client makes first, on the address and port players

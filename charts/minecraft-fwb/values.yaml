@@ -117,7 +117,7 @@ minecraft-bedrock:
     # default rolling tag, which upgrades the server binary underneath a live
     # world; for a GitOps workload whose state is the whole point, that is a
     # silent-change hazard rather than a convenience.
-    tag: "2026.10.2"
+    tag: "2026.12.2"
     pullPolicy: IfNotPresent
 
   # RollingUpdate never runs two writers: a StatefulSet terminates its pod and
@@ -320,10 +320,8 @@ minecraft-bedrock:
   # on top). The kubelet's stop is graceful too, within the grace period set
   # under extraPodSpec below. A boot normally takes seconds.
   #
-  # What is NOT transport-aware is the mc-monitor sidecar below:
-  # `export-for-prometheus` pings over RakNet only, so under NetherNet its
-  # minecraft_status_* series read as down while the server is fine. Alert on
-  # pod readiness, the signaling TCP probe and mc_joinprobe_joinable instead.
+  # Alert on pod readiness, the signaling TCP probe and mc_joinprobe_joinable
+  # rather than on the mc-monitor sidecar's minecraft_status_* series below.
   # See charts/minecraft-fwb/README.md, "NetherNet transition".
   startupProbe:
     enabled: true
@@ -346,11 +344,11 @@ minecraft-bedrock:
   # binary in long-running Prometheus-exporter mode — reusing the image means
   # no second image to pin or pull for player-count/reachability metrics.
   #
-  # Unlike `status-bedrock` it has no protocol option (go-raknet only, still
-  # true in 1.19.0), so under NetherNet minecraft_status_healthy is 0 and
-  # carries no server_version for a server that is up. Kept for the series
-  # that still work once upstream moves to `auto`; nothing here should alert
-  # on it meanwhile.
+  # Since mc-monitor 1.21 (image 2026.11.1) it tries NetherNet first, as
+  # `status-bedrock` does, so minecraft_status_* describes this server. On an
+  # older image it speaks RakNet only and reads 0 for a server that is up, so
+  # rolling the tag back takes these series with it: alert on readiness, not
+  # on them.
   #
   # There is no `serve-bedrock` subcommand — that was a guess that shipped
   # without checking `mc-monitor help`, and it crash-looped the sidecar

@@ -1142,21 +1142,18 @@ learned that, so which signals to trust depends on who is asking.
 
 **Kubelet probes work.** Every probe the `minecraft-bedrock` subchart renders is
 the same exec, `mc-monitor status-bedrock` at `127.0.0.1:serverPort`. The
-image's mc-monitor (1.18.3) runs it with `-protocol auto`, which tries NetherNet
+image's mc-monitor (1.21.2) runs it with `-protocol auto`, which tries NetherNet
 first and falls back to RakNet after 3 seconds, so it passes on a NetherNet
 server. The pod is Ready, and the jobs gated on Ready (`scheduled-restart`,
 `backup`, `census-snapshot`, `deploy-announce`) run. Check one by hand:
 `kubectl exec <pod> -c <server> -- mc-monitor status-bedrock --host 127.0.0.1 --port 31132`.
 
-**The exporter does not.** The `mc-monitor` sidecar runs
-`export-for-prometheus`, which pings over RakNet only and has no protocol option
-(still true in 1.19.0). Under NetherNet `minecraft_status_healthy` is 0 for a
-server that is up, and the series carries no `server_version`. Nothing should
-alert on `minecraft_status_*` until upstream gives the exporter the `auto` path
-and the image carries it; re-check then, because the sidecar is kept for that
-day. The consumers still reading it are the dashboard panels, the platform's
-`JdwillmsenMinecraftServerUnreachable` rule, and the agent's `!online` and
-`!version`.
+**The exporter works from image 2026.11.1 (mc-monitor 1.21).** The `mc-monitor`
+sidecar runs `export-for-prometheus`, which now takes the same `auto` path. On an
+older image it pings over RakNet only: `minecraft_status_healthy` is 0 for a
+server that is up, and the series carries no `server_version`. A rollback of the
+image tag brings that back, so nothing should alert on `minecraft_status_*`.
+Its readers are the dashboard panels and the agent's `!online` and `!version`.
 
 **Read these instead.**
 
