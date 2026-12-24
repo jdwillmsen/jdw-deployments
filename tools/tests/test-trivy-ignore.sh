@@ -140,6 +140,24 @@ reported floating '^KSV-0125.*share-owner' "a floating third-party tag went unre
 mutate partial "s#$sidecar#image: itzg/minecraft-bedrock-server:2026#"
 reported partial '^KSV-0125.*share-owner' "a partial third-party tag went unreported"
 
+# Trivy cuts a long container short, so a trusted image quoted near the top must
+# not stand in for a real one that falls after the cut.
+quote='args:\n            - |\n              image: alpine/k8s:1.37.4'
+mutate cutoff "s#$sidecar#$quote#; /- name: share-owner\$/,/volumeMounts:/ s#^          resources:\$#          image: somebody/tool:1\\n&#"
+reported cutoff '^KSV-0125.*share-owner' "an image past the cut was vouched for by a quoted one"
+
+mutate quotedkey "s#$sidecar#\"image\": somebody/tool:1\\n          $quote#"
+reported quotedkey '^KSV-0125.*share-owner' "an image under a quoted key was vouched for"
+
+mutate spacedkey "s#$sidecar#image : somebody/tool:1\\n          $quote#"
+reported spacedkey '^KSV-0125.*share-owner' "an image under a spaced key was vouched for"
+
+mutate ownlatest "s#$sidecar#image: ghcr.io/jdwillmsen/tool:latest#"
+reported ownlatest '^KSV-0125.*share-owner' "a floating tag on our own image went unreported"
+
+mutate owntagless "s#$sidecar#image: ghcr.io/jdwillmsen/tool#"
+reported owntagless '^KSV-0125.*share-owner' "an untagged image of our own went unreported"
+
 cp "$work/template" "$template"
 sed -i 's/drop: \["ALL"\]$/&\n              add: ["CHOWN"]/' "$template"
 if chown_only_on_share_owner >/dev/null; then

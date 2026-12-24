@@ -16,27 +16,34 @@ default ignore := false
 
 # KSV-0125, untrusted registry. Trivy's own setting trusts by the first path
 # segment alone, which for ghcr.io would trust every account on it. These are
-# exact repositories instead, and the third-party ones must also name a full
-# version or a digest. Every image line in the finding has to match, so a script
-# that quotes a trusted image cannot vouch for the container's own.
+# exact repositories instead, each naming a full version or a digest.
+#
+# Trivy cuts a long container short, so the image lines it shows may not include
+# the container's own. One of them has to be at the column of the container's
+# keys and be trusted, and every other one has to be trusted too. A script that
+# quotes a trusted image sits deeper, so it cannot stand in for a real line that
+# is cut off or written under a key this does not read.
 ignore if {
 	input.ID == "KSV-0125"
-	images := [line.Content |
-		some line in input.CauseMetadata.Code.Lines
-		regex.match(`^\s*(-\s+)?image:`, line.Content)
-	]
-	count(images) > 0
-	every image in images {
-		trusted(image)
+	lines := input.CauseMetadata.Code.Lines
+	regex.match(`^\s*-\s`, lines[0].Content)
+	some own in lines
+	key_column(own.Content) == key_column(lines[0].Content)
+	trusted(own.Content)
+	every line in lines {
+		not foreign(line.Content)
 	}
 }
 
-trusted(line) if {
-	regex.match(`^\s*(-\s+)?image:\s*"?ghcr\.io/jdwillmsen/[a-z0-9._-]+[:@]`, line)
+key_column(text) := count(regex.find_n(`^\s*(-\s+)?`, text, 1)[0])
+
+foreign(text) if {
+	regex.match(`^\s*(-\s+)?image:`, text)
+	not trusted(text)
 }
 
-trusted(line) if {
-	regex.match(`^\s*(-\s+)?image:\s*"?(itzg/minecraft-bedrock-server|alpine/k8s)(:[0-9]+\.[0-9]+\.[0-9]+|(:[0-9a-zA-Z._-]+)?@sha256:[0-9a-f]{64})"?\s*$`, line)
+trusted(text) if {
+	regex.match(`^\s*(-\s+)?image:\s*"?(ghcr\.io/jdwillmsen/[a-z0-9._-]+|itzg/minecraft-bedrock-server|alpine/k8s)(:[0-9]+\.[0-9]+\.[0-9]+|(:[0-9a-zA-Z._-]+)?@sha256:[0-9a-f]{64})"?\s*$`, text)
 }
 
 # The crew units' share-owner init container runs as root with CHOWN alone, to
