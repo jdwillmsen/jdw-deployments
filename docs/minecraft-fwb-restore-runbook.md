@@ -181,10 +181,9 @@ empty. Do not go on with it empty: set `MCVER` by hand from the log aggregator (
 previous pod's `Version:` line) before the restore Job scales anything down, because
 the verify pod reads it as `VERSION` and an empty value leaves the verify boot unpinned.
 
-Production sets `VERSION=LATEST`, so the StatefulSet's env is not a pin: the
-version that matters is the one the running server resolved, which is the
-`Version:` line in its log (`1.26.52.3` on 2026-10-02, image
-`itzg/minecraft-bedrock-server:2026.9.0`). Write all three down; the verify pod
+Production pins `VERSION` (`minecraft-bedrock.minecraftServer.version`), but the
+version that matters is the one the running server reports, which is the
+`Version:` line in its log. Write all three down; the verify pod
 and the promote pod use them. The server's node is pinned by affinity, and its
 security context is `runAsUser: 1000`, `runAsGroup: 3000`, `fsGroup: 2000`,
 `runAsNonRoot`, `RuntimeDefault` seccomp, no capabilities, read-only root

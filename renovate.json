@@ -22,7 +22,7 @@
       "automerge": true
     },
     {
-      "description": "The server agent. It lives in its own Deployment, not the game StatefulSet, so a bump recreates the agent pod and never touches the server players are connected to. That Deployment is RollingUpdate with maxSurge 1 / maxUnavailable 0, and /readyz reports a standby as ready while a still-authenticating pod reports 503 -- so the replacement is in the game before the incumbent leaves, and a release costs a handover rather than an absence. That handover is what makes this safe to merge unattended. Own group and not held to the weekly window: the server updates itself, so a stale agent is offline, and a shared group would make this wait on every other pending update. mc-console-bridge is deliberately not here: it is a sidecar of the game server pod.",
+      "description": "The server agent. It lives in its own Deployment, not the game StatefulSet, so a bump recreates the agent pod and never touches the server players are connected to. That Deployment is RollingUpdate with maxSurge 1 / maxUnavailable 0, and /readyz reports a standby as ready while a still-authenticating pod reports 503 -- so the replacement is in the game before the incumbent leaves, and a release costs a handover rather than an absence. That handover is what makes this safe to merge unattended. Own group and not held to the weekly window, so a fix does not wait on every other pending update. The server version is pinned: an agent that speaks a different protocol fails the required test-bedrock-version-match suite and waits for the change that moves the server too. mc-console-bridge is deliberately not here: it is a sidecar of the game server pod.",
       "matchPackageNames": [
         "ghcr.io/jdwillmsen/minecraft-server-agent"
       ],
@@ -78,7 +78,7 @@
       "automerge": true
     },
     {
-      "description": "The AFK bots. They are Deployments, not the game StatefulSet, so a bump recreates a bot pod and never touches the server or its volume; a bot reconnects on its own. This used to be off because the image bakes in one Bedrock version's protocol data and was meant to move with a hand-reviewed server bump. The server now updates itself hourly, so a bot that waits for a human is offline after every Mojang release (2026-10-27: both bots down ~8.5 h). Own group and not held to the weekly window for the same reason as the agent.",
+      "description": "The AFK bots. They are Deployments, not the game StatefulSet, so a bump recreates a bot pod and never touches the server or its volume; a bot reconnects on its own. This used to be off because the image bakes in one Bedrock version's protocol data and was meant to move with a hand-reviewed server bump. The test-bedrock-version-match suite now stops a bump whose protocol differs from the pinned server's. Own group and not held to the weekly window for the same reason as the agent.",
       "matchPackageNames": [
         "ghcr.io/jdwillmsen/minecraft-afk-bot"
       ],
