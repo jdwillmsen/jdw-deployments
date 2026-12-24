@@ -1,5 +1,7 @@
 {{- if .Values.crew.enabled }}
 {{- range $unit := include "crew.units" $ | fromYamlArray }}
+{{- /* A unit on another server keeps what it has. */}}
+{{- $dnsEvict := and $.Values.crew.dnsEviction.enabled (not $unit.server) }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -110,6 +112,12 @@ spec:
             # Sign-in tokens are per account, so each unit keeps its own.
             - name: AUTH_CACHE_DIR
               value: {{ printf "/data/%s/auth" $unit.id | quote }}
+            {{- end }}
+            {{- if $dnsEvict }}
+            - name: DNS_EVICT_DIR
+              value: /evict
+            - name: DNS_EVICT_RECORD
+              value: {{ printf "/data/dns-eviction-%s" $unit.id | quote }}
             {{- end }}
             {{- $idle := hasKey $unit "idle" }}
             {{- if $idle }}
@@ -299,7 +307,7 @@ spec:
               port: status
             periodSeconds: {{ $.Values.crew.probes.periodSeconds }}
             timeoutSeconds: 3
-            failureThreshold: {{ $.Values.crew.probes.startupFailureThreshold }}
+            failureThreshold: {{ if $dnsEvict }}{{ $.Values.crew.dnsEviction.startupFailureThreshold }}{{ else }}{{ $.Values.crew.probes.startupFailureThreshold }}{{ end }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -320,6 +328,10 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
+            {{- if $dnsEvict }}
+            - name: dns-evict
+              mountPath: /evict
+            {{- end }}
             {{- if and $unit.squad (hasPrefix "lab-" $unit.squad) }}
             - name: tactics-control
               mountPath: /etc/crew-tactics-control
@@ -331,6 +343,11 @@ spec:
             claimName: {{ if $unit.sharedVolume }}crew-shared{{ else }}{{ $unit.id }}{{ end }}
         - name: tmp
           emptyDir: {}
+        {{- if $dnsEvict }}
+        - name: dns-evict
+          emptyDir:
+            sizeLimit: {{ $.Values.crew.dnsEviction.sizeLimit }}
+        {{- end }}
         {{- if and $unit.squad (hasPrefix "lab-" $unit.squad) }}
         - name: tactics-control
           configMap:

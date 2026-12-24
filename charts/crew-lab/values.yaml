@@ -602,6 +602,17 @@ crew:
     # Five minutes for the status server to answer the first time.
     startupFailureThreshold: 30
 
+  # A pod whose network came up broken never resolves a name, and a container
+  # restart keeps that network. Such a unit overfills its own small emptyDir
+  # after 5 minutes so the kubelet evicts it and the Deployment makes a new pod,
+  # at most once an hour. Needs a crew image that reads DNS_EVICT_DIR.
+  dnsEviction:
+    enabled: true
+    sizeLimit: 1Mi
+    # The startup probe cannot reach a pod whose network is broken. It must not
+    # restart the container before the unit has waited its 5 minutes.
+    startupFailureThreshold: 60
+
   # Per unit. Steady state is a single UDP session and a small HTTP server
   # (2-4m CPU idle, 176-257Mi measured on 2026-10-20 with the camera on). The
   # memory limit leaves a third over the peak for building the atlas from the
