@@ -241,7 +241,7 @@ depends on it. Do not collapse them.
    this, and the console-bridge only ever *reads* `allowlist.json`, never
    writes it:
    ```bash
-   tools/mc run allowlist add "<agent's gamertag>"
+   tools/mc whitelist add "<agent's gamertag>" --confirm
    ```
 
 #### Why the console's origin check is off
