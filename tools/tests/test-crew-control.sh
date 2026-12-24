@@ -106,7 +106,7 @@ for u in want:
 assert next(e["value"] for e in c["env"] if e["name"] == "PROMETHEUS_URL") == "http://platform-kube-prometheus-s-prometheus.monitoring.svc:9090"
 assert c["livenessProbe"]["httpGet"]["path"] == "/healthz"
 assert c["readinessProbe"]["httpGet"]["path"] == "/healthz"
-assert c["image"] == "ghcr.io/jdwillmsen/minecraft-crew-control:1.50.0", c["image"]
+assert c["image"] == "ghcr.io/jdwillmsen/minecraft-crew-control:1.52.0", c["image"]
 
 cpu = c["resources"]["limits"]["cpu"]
 milli = int(cpu[:-1]) if cpu.endswith("m") else int(float(cpu) * 1000)
