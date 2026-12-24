@@ -343,8 +343,10 @@ data:
     can set and an offline unit loses on every join, so it is set here
     whenever it is missing. It gets no gear, no bread and no yard. A mender
     must stand on the loaded chunks of the arena it repairs, which are far
-    outside the range a task may walk, so it is sent there from the hub. */}}
-    execute as @a[name={{ $n }},m=!creative] run gamemode creative @s
+    outside the range a task may walk, so it is sent there from the hub.
+    The kit_survival tag lets a test hold one of them in survival without a
+    restart; an offline unit loses the tag on reconnect. */}}
+    execute as @a[name={{ $n }},m=!creative,tag=!kit_survival] run gamemode creative @s
     {{- if eq $unit.role "mender" }}
     execute as @a[name={{ $n }},x=0,y=64,z=-400,r=200] run tp @s {{ include "crew.menderHome" (dict "unit" $unit "default" $.Values.crew.menderHome) }}
     {{- end }}

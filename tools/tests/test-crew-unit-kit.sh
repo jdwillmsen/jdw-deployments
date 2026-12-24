@@ -78,11 +78,12 @@ for l in equip.splitlines():
         assert "kitwait=..0" in l, l
 assert "diamond_" not in equip and "slot.weapon.offhand" not in equip
 
-# Menders and builders: creative whenever a unit is not, no gear and no yard.
+# Menders and builders: creative whenever a unit is not (unless a test has
+# tagged it kit_survival), no gear and no yard.
 # Only the mender is moved, to the arena home, when it joins near the hub.
 for name in ("Umber", "Vein"):
     got = [l.strip() for l in equip.splitlines() if f'name="{name}"' in l]
-    want = [f'execute as @a[name="{name}",m=!creative] run gamemode creative @s']
+    want = [f'execute as @a[name="{name}",m=!creative,tag=!kit_survival] run gamemode creative @s']
     if name == "Umber":
         want.append('execute as @a[name="Umber",x=0,y=64,z=-400,r=200] run tp @s -300 66 -758')
     assert got == want, (name, got)
