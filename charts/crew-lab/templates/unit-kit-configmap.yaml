@@ -350,6 +350,9 @@ data:
   # 40 ticks is about 2 s: the gear check does not need to run every tick.
   # The lab world drops a dead unit's whole kit for anyone to take, so the
   # rule is turned on once; the marker keeps a later manual change in force.
+  # Creepers hunt the units wherever they stand, and with mobgriefing on they
+  # crater the yards, which the restock does not refill. Each rule's step in
+  # the marker lets a world that already has the earlier ones get the new one.
   tick.mcfunction: |
     scoreboard players add kit unitkit 1
     execute if score kit unitkit matches 40.. run function unit_kit/equip
@@ -359,7 +362,8 @@ data:
     execute if score restock unitkit matches 1200.. run scoreboard players set restock unitkit 0
     scoreboard players add rules unitkit 0
     execute if score rules unitkit matches 0 run gamerule keepinventory true
-    scoreboard players set rules unitkit 1
+    execute if score rules unitkit matches ..1 run gamerule mobgriefing false
+    scoreboard players set rules unitkit 2
   # Each line runs only for a unit missing that piece, so nothing is replaced
   # while it is held; `execute as` keeps a no-match from counting as a failure.
   # A unit given a catalog kit is tagged `kitted` and keeps that kit's gear
