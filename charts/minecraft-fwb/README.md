@@ -1199,17 +1199,16 @@ The alerts above all leave from this cluster, over this uplink. The heartbeat
 that survives losing either: a pod pings a
 [Healthchecks.io](https://healthchecks.io/docs/) check while the join probe's
 reading is joinable and under 3 minutes old, at most 5 minutes apart, and the
-service alerts the owner when the pings stop. With Period 5 minutes and Grace
+service emails the owner when the pings stop. With Period 5 minutes and Grace
 Time 30 minutes on the check, the alert goes out 30 to 36 minutes after the last
 join that worked, or up to about 38 if the probe freezes while still reporting
 joinable. Only success is sent, with no body.
 
-**The alert has to reach the phone.** Email alone depends on the mail app, so
-attach a push channel when the check is created and confirm it on the phone with
-a test notification. Use [ntfy](https://ntfy.sh): the service lists it, it
-needs none of the SMS or phone-call credits that the free plan does not include,
-and its topic name is a second credential, so make it long and random. Alerts
-are sent once. Hourly or daily email reminders while a check is down are off
+**The alert is an email** from Healthchecks.io, the standard integration on the
+check; send it a test notification when the check is created and see it arrive
+on the phone. An email may not wake a sleeping phone. Optionally, a push
+integration can be added to the check in Healthchecks.io's own settings. Alerts
+are sent once, and hourly or daily email reminders while a check is down are off
 until turned on under Account Settings, Email Reports.
 
 The alert means "no good reading for 30 minutes", so it also covers the join

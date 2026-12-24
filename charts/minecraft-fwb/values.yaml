@@ -1973,13 +1973,12 @@ joinProbe:
       memory: 128Mi
       cpu: 100m
 
-# Alerts the owner when nobody has been able to join for 30 minutes, including
+# Emails the owner when nobody has been able to join for 30 minutes, including
 # when the whole cluster, its power or its internet link is down. The pod pings
 # a Healthchecks.io check only while the join probe's reading is fresh and
-# joinable; the service sends the alert when the pings stop. The check there
-# must be set to Period 5 minutes and Grace Time 30 minutes, with a push channel
-# to the owner's phone attached and tested: alerts are sent once, and email
-# reminders are off unless turned on.
+# joinable; the service sends the mail when the pings stop. The check there
+# must be set to Period 5 minutes and Grace Time 30 minutes. It is sent once,
+# and an email may not wake a sleeping phone.
 #
 # The probe's limits are this check's limits: it asks the signaling endpoint
 # from inside the network, not the gameplay route, the public route or a login.
