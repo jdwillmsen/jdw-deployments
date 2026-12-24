@@ -243,10 +243,12 @@ minecraft-bedrock:
     # The nightly backup and the volume-recovery CronJob are what make this
     # safe to leave unreviewed: a bad Mojang release corrupting the world on
     # restart is restorable from the last backup rather than un-upgradable.
-    # Pinned: LATEST moved the server to 1.26.61.1 before the public Windows
-    # client had it (still 1.26.60), so players could not join. Unpin, and
-    # re-enable versionCheck, once the public client catches up.
-    version: "1.26.60.6"
+    # Pinned rather than LATEST. The server, the agent and both bots have to
+    # speak the same protocol, so this moves in one change with their image tags
+    # (agent, bot.crew, bot2.crew), after the same version has run on the
+    # proving grounds. A world opened by a newer version does not go back:
+    # undoing this also means restoring a backup taken before it.
+    version: "1.26.71.1"
     difficulty: hard
     gameMode: survival
     levelName: FWB
@@ -1054,7 +1056,7 @@ bot:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
-      tag: "1.93.7"
+      tag: "1.93.11"
       pullPolicy: IfNotPresent
     # Below bot.resources.limits.memory, with room for what Go does not count
     # (the binary, stacks, and memory not yet given back). Move the two
@@ -1192,7 +1194,7 @@ bot2:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
-      tag: "1.93.7"
+      tag: "1.93.11"
       pullPolicy: IfNotPresent
     # Below resources.limits.memory, with room for what Go does not count.
     # Move the two together.
