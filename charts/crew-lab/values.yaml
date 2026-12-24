@@ -178,7 +178,7 @@ minecraft-bedrock:
       # players, so unitKitGate holds the sync until none are online.
       env:
         - name: UNIT_KIT_REV
-          value: "f1c2fdb80b48"
+          value: "7f137e52fed1"
       command:
         - sh
         - -ec
@@ -580,8 +580,8 @@ crew:
 
   # A chest units rearm from when they have no sword or food on the hotbar.
   # It sits in the spawn courtyard, beside where units respawn. Crew never
-  # stocks it: the unit-kit pack keeps its last slot full of bread, and the
-  # swords in it were placed by hand. Empty `chest` turns rearming off.
+  # stocks it: the unit-kit pack keeps its last slot full of bread and the
+  # eight before it holding an iron sword each. Empty `chest` turns rearming off.
   kit:
     chest: "3,64,-403"
     food: 8

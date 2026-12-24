@@ -392,6 +392,14 @@ data:
   # a fill places stone into the air a unit stands in, which sealed miners into
   # their own tunnels ("no path to the chest").
   restock.mcfunction: |
+    {{- with .Values.crew.kit.chest }}
+    {{- /* A unit takes a sword from the kit chest after losing its own, and
+    nothing else puts them back. Once a minute, not with the 2 s gear check:
+    rewriting a slot voids a withdrawal in progress. */}}
+    {{- range $slot := untilStep 18 26 1 }}
+    replaceitem block {{ splitList "," $.Values.crew.kit.chest | join " " }} slot.container {{ $slot }} iron_sword 1
+    {{- end }}
+    {{- end }}
     {{- range $unit := include "crew.units" $ | fromYamlArray }}
     {{- /* A warrior has no yard to supply: it never walks a plot, so building
     and emptying chests there would be a structure nobody opens. A unit on
