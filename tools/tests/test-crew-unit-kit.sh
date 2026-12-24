@@ -64,7 +64,7 @@ for name, role in squad_kit.items():
             f'scoreboard players remove @a[name="{name}",scores={{kitwait=1..}}] kitwait 1',
             f'execute as {nowhere} at @s run function kits/{role}/t5',
             f'execute as {nowhere} run scoreboard players set @s kitwait 8',
-            f'execute as {carried} run scriptevent kits:arrange Legendary {role.title()}',
+            f'execute as {carried} run scriptevent kits:warrior Legendary {role.title()}',
             f'execute as {carried} run scoreboard players set @s kitwait 4',
             f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run give @s golden_apple 16',
             f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run scoreboard players set @s kitwait 8']
@@ -229,5 +229,49 @@ for kind in ("requests", "limits"):
     assert mebi(packs["resources"][kind]["memory"]) <= mebi(kit["resources"][kind]["memory"]), kind
     assert milli(packs["resources"][kind]["cpu"]) <= milli(kit["resources"][kind]["cpu"]), kind
 PY
+
+# A warrior that picked up another role's kit loses those pieces and nothing
+# else, so the next gear check can hand it its own. The script runs here against
+# a stand-in for the game API.
+python3 - "$work/rendered.yaml" > "$work/main.mjs" <<'PY'
+import sys, yaml
+
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "crew-lab-unit-kit")["data"]
+print("""let handler;
+const signal = { subscribe() {} };
+const world = { afterEvents: { playerSpawn: signal, entitySpawn: signal }, getPlayers: () => [] };
+const system = {
+  afterEvents: { scriptEventReceive: { subscribe(f) { handler = f; } } },
+  runTimeout: (f) => f(),
+  runInterval() {},
+};
+const EquipmentSlot = { Head: "Head", Chest: "Chest", Legs: "Legs", Feet: "Feet", Body: "Body", Offhand: "Offhand" };""")
+print("\n".join(l for l in cm["main.js"].splitlines() if not l.startswith("import ")))
+print("""
+const item = (nameTag, typeId) => ({ nameTag, typeId });
+const slots = [
+  item("§6§lLegendary Vanguard Chestplate", "minecraft:netherite_chestplate"),
+  item("§6§lLegendary Vanguard Shield", "minecraft:shield"),
+  item("§6§lLegendary Duelist Boots", "minecraft:netherite_boots"),
+  item(undefined, "minecraft:golden_apple"),
+  item("§r§bDota's Sword", "minecraft:netherite_sword"),
+];
+const worn = {};
+const inventory = { size: slots.length, getItem: (i) => slots[i], setItem: (i, v) => (slots[i] = v), swapItems() {} };
+const equippable = { getEquipment: (s) => worn[s], setEquipment: (s, v) => (worn[s] = v) };
+const player = {
+  typeId: "minecraft:player",
+  isValid: true,
+  getComponent: (c) => (c === "inventory" ? { container: inventory } : equippable),
+};
+handler({ id: "kits:warrior", message: "Legendary Duelist", sourceEntity: player });
+const left = slots.filter(Boolean).map((s) => s.typeId.split(":")[1]).join();
+if (left !== "golden_apple,netherite_sword" || worn.Feet?.typeId !== "minecraft:netherite_boots") {
+  console.error("kept", left, "worn", JSON.stringify(worn));
+  process.exit(1);
+}""")
+PY
+node "$work/main.mjs" || fail "a warrior does not shed another role's kit"
 
 echo "PASS: unit kit renders as expected"
