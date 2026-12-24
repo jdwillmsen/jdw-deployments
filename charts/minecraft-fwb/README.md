@@ -1199,11 +1199,20 @@ The alerts above all leave from this cluster, over this uplink. The heartbeat
 that survives losing either: a pod pings a
 [Healthchecks.io](https://healthchecks.io/docs/) check while the join probe's
 reading is joinable and under 3 minutes old, at most 5 minutes apart, and the
-service emails the owner when the pings stop. With Period 5 minutes and Grace
-Time 30 minutes on the check, the mail goes out 30 to 36 minutes after the last
-join that worked. Only success is sent, with no body.
+service alerts the owner when the pings stop. With Period 5 minutes and Grace
+Time 30 minutes on the check, the alert goes out 30 to 36 minutes after the last
+join that worked, or up to about 38 if the probe freezes while still reporting
+joinable. Only success is sent, with no body.
 
-The mail means "no good reading for 30 minutes", so it also covers the join
+**The alert has to reach the phone.** Email alone depends on the mail app, so
+attach a push channel when the check is created and confirm it on the phone with
+a test notification. Use [ntfy](https://ntfy.sh): the service lists it, it
+needs none of the SMS or phone-call credits that the free plan does not include,
+and its topic name is a second credential, so make it long and random. Alerts
+are sent once. Hourly or daily email reminders while a check is down are off
+until turned on under Account Settings, Email Reports.
+
+The alert means "no good reading for 30 minutes", so it also covers the join
 probe, the heartbeat pod, the cluster, its node, power or internet link being
 down. A restart, a backup, the census or an ordinary update is over long before
 that.

@@ -39,6 +39,16 @@ assert not changed, "enabling changed existing objects: %s" % changed
 pod = on[("Deployment", "x-heartbeat")]["spec"]["template"]["spec"]
 assert pod["automountServiceAccountToken"] is False
 env = {e["name"]: e["value"] for e in pod["containers"][0]["env"]}
+# Three probe intervals; a much older reading would ping through a stopped probe.
+assert 120 <= int(env["MAX_AGE_SECONDS"]) <= 300, env
+secret = on[("ExternalSecret", "x-heartbeat")]["spec"]
+source = secret["data"][0]["remoteRef"]
+assert (source["key"], source["property"]) == ("minecraft-fwb", "healthchecks_ping_url"), source
+volumes = {v["name"]: v for v in pod["volumes"]}
+mounts = {m["mountPath"]: m["name"] for m in pod["containers"][0]["volumeMounts"]}
+directory, key = env["PING_URL_FILE"].rsplit("/", 1)
+assert volumes[mounts[directory]]["secret"]["secretName"] == secret["target"]["name"], volumes
+assert [d["secretKey"] for d in secret["data"]] == [key], secret
 assert env["METRICS_URL"] == "http://x-join-probe.default.svc.cluster.local:9103/metrics", env
 assert ("Service", "x-join-probe") in on
 # The check's Period on the site; a longer gap would alert early.
@@ -60,14 +70,18 @@ pings = []
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/metrics":
+        if self.path == "/hang":
+            time.sleep(5)
+            status, body = 200, "OK"
+        elif self.path == "/metrics":
             status, body = 200, fake["metrics"]
         else:
             pings.append((self.command, self.path, dict(self.headers)))
             status, body = fake["status"], fake["body"]
-        self.send_response(status)
-        self.end_headers()
-        self.wfile.write(body.encode())
+        with contextlib.suppress(OSError):
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(body.encode())
 
     def log_message(self, *args):
         pass
@@ -79,7 +93,7 @@ TOKEN = "not-a-real-token"
 url_file = work + "/ping_url"
 
 def address(value):
-    with open(url_file, "w") as handle:
+    with open(url_file, "wb" if isinstance(value, bytes) else "w") as handle:
         handle.write(value)
 
 def metrics(joinable="1", age=30, now=None):
@@ -127,6 +141,11 @@ fake["metrics"] = "mc_joinprobe_stage 3\n"
 case("missing metric", run(new(), 0), 0)
 fake["metrics"] = "mc_joinprobe_joinable garbage\n"
 case("unreadable value", run(new(), 0), 0)
+fake["metrics"] = metrics(joinable="NaN")
+case("joinable is NaN", run(new(), 0), 0)
+fake["metrics"] = ("mc_joinprobe_joinable 1\n"
+                   "mc_joinprobe_last_joinable_timestamp_seconds NaN\n")
+case("timestamp is NaN", run(new(), 0), 0)
 
 closed = socket.socket()
 closed.bind(("127.0.0.1", 0))
@@ -155,16 +174,32 @@ for name, status, body in (("unknown check", 200, "OK (not found)"),
     case(name + " retried", run(beat, 60), 1)
 fake["status"], fake["body"] = 200, "OK"
 
-for name, value in (("unreachable ping service", dead + "/ping/" + TOKEN),
-                    ("malformed address", "not-a-url/" + TOKEN),
-                    ("control character in address", base + "/ping/ " + TOKEN),
-                    ("bad port in address", "https://example.invalid:x/" + TOKEN),
-                    ("plain http off this host", "http://example.invalid/" + TOKEN),
-                    ("empty secret", "\n")):
+NOT_HTTPS = "the ping address is empty or not an https URL"
+for name, value, reason in (
+        ("unreachable ping service", dead + "/ping/" + TOKEN, "URLError"),
+        ("malformed address", "not-a-url/" + TOKEN, NOT_HTTPS),
+        ("control character in address", base + "/ping/ " + TOKEN, "InvalidURL"),
+        ("bad port in address", "https://example.invalid:x/" + TOKEN, "InvalidURL"),
+        # The parser quotes these two in its error.
+        ("brackets in address", "https://[%s]/x" % TOKEN, "ValueError"),
+        ("full-width slash in address", "https://example.invalid\uff0f" + TOKEN, "ValueError"),
+        ("secret that is not UTF-8", b"https://\xff/" + TOKEN.encode(), "UnicodeDecodeError"),
+        ("plain http off this host", "http://example.invalid/" + TOKEN, NOT_HTTPS),
+        ("empty secret", "\n", NOT_HTTPS)):
     address(value)
     beat = new()
     case(name, run(beat, 0), 0)
-    assert "ping_failed" in logged[-1] and beat.pinged_at is None, logged[-1]
+    assert '"ping_failed","detail":"%s"' % reason in logged[-1] and beat.pinged_at is None, (name, logged[-1])
+
+# A service that accepts and never answers must not hold the loop.
+heartbeat.HTTP_TIMEOUT_SECONDS, usual = 0.5, heartbeat.HTTP_TIMEOUT_SECONDS
+address(base + "/hang")
+started = time.monotonic()
+run(new(), 0)
+assert time.monotonic() - started < 3 and '"ping_failed"' in logged[-1], logged[-1]
+heartbeat.HTTP_TIMEOUT_SECONDS = usual
+assert 0 < usual <= 30, usual
+print("ok: a silent ping service times out")
 
 os.remove(url_file)
 case("secret absent", run(new(), 0), 0)
@@ -187,6 +222,36 @@ output = process.communicate(timeout=10)[0].decode()
 assert process.returncode == 0, (process.returncode, output)
 assert len(pings) - before == 1 and TOKEN not in output, output
 print("ok: loop pings once per interval and stops on SIGTERM")
+# The stuck-process alarm: set around each check, cleared before the sleep.
+class Done(Exception):
+    pass
+
+steps = []
+def stop_after_two(_):
+    steps.append("sleep")
+    if steps.count("sleep") == 2:
+        raise Done
+
+real = (heartbeat.signal.alarm, heartbeat.signal.signal, heartbeat.time.sleep, heartbeat.Heartbeat.tick)
+heartbeat.signal.alarm = steps.append
+heartbeat.signal.signal = lambda *_: None
+heartbeat.time.sleep = stop_after_two
+heartbeat.Heartbeat.tick = lambda *_: steps.append("tick")
+os.environ.update(METRICS_URL=base, PING_URL_FILE=url_file, MAX_AGE_SECONDS="180",
+                  PING_SECONDS="240", CHECK_SECONDS="60")
+with contextlib.suppress(Done):
+    heartbeat.main()
+heartbeat.signal.alarm, heartbeat.signal.signal, heartbeat.time.sleep, heartbeat.Heartbeat.tick = real
+limit = heartbeat.STUCK_AFTER_SECONDS
+assert 60 <= limit <= 300 and steps == [limit, "tick", 0, "sleep"] * 2, steps
+
+stuck = ("import sys, time; sys.path.insert(0, sys.argv[1]); import heartbeat\n"
+         "heartbeat.STUCK_AFTER_SECONDS = 1\n"
+         "heartbeat.Heartbeat.tick = lambda *_: time.sleep(30)\n"
+         "heartbeat.main()\n")
+result = subprocess.run([sys.executable, "-c", stuck, work], timeout=10)
+assert result.returncode == 1, result.returncode
+print("ok: a stuck check ends the process")
 server.shutdown()
 PY
 

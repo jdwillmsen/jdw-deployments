@@ -76,10 +76,11 @@ def ping(path):
     The address is a credential and several library errors quote it, so only an
     error's type and status code are ever reported.
     """
-    url, problem = ping_url(path)
-    if problem:
-        return problem
     try:
+        # Parsing is in here too: the parser quotes what it cannot read.
+        url, problem = ping_url(path)
+        if problem:
+            return problem
         status, body = fetch(url)
     except urllib.error.HTTPError as error:
         return "HTTP %d" % error.code
