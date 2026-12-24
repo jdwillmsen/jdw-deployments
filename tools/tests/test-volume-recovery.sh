@@ -69,6 +69,11 @@ case "$1" in
     [[ "${FAKE_EXISTS:-yes}" == "no" ]] && exit 1
     # A sidecar is listed first and is always ready, so a read by position sees
     # it and not the server.
+    if [[ "$*" == *state.running.startedAt* ]]; then
+      [[ "$*" == *"[?(@.name=='server')].lastState.terminated.exitCode"* ]] || exit 1
+      printf '%s' "${FAKE_STARTED-2026-01-01T00:00:00Z}"
+      exit "${FAKE_STARTED_RC:-0}"
+    fi
     if [[ "$*" == *containerStatuses* ]]; then
       if [[ "$*" == *"containerStatuses[0]"* ]]; then printf 'true'
       elif [[ "$*" == *"[?(@.name=='server')].ready"* ]]; then printf '%s' "${FAKE_READY:-true}"
@@ -80,7 +85,13 @@ case "$1" in
     exit 0 ;;
   logs)
     # Logs without the server named are a sidecar's, which say nothing of it.
-    [[ "$*" == *"-c server "* ]] && printf '%s\n' "${FAKE_LOGS:-}"
+    if [[ "$*" == *--previous* ]]; then
+      [[ "${FAKE_PREVIOUS_RC:-0}" == 0 ]] || { echo "previous terminated container not found" >&2; exit "$FAKE_PREVIOUS_RC"; }
+      [[ "$*" == *"-c server "* ]] && printf '%s\n' "${FAKE_PREVIOUS_LOGS-${FAKE_LOGS:-}}"
+    else
+      [[ "${FAKE_LIVE_RC:-0}" == 0 ]] || { echo "error: the live log cannot be read" >&2; exit "$FAKE_LIVE_RC"; }
+      [[ "$*" == *"-c server "* ]] && printf '%s\n' "${FAKE_LOGS:-}"
+    fi
     exit 0 ;;
   create) cat >> "$STATE_DIR/events"; exit "${FAKE_CREATE_RC:-0}" ;;
   *) echo "$*" >> "$STATE_DIR/forbidden"; exit 1 ;;
@@ -94,7 +105,7 @@ run() {
   out="$(timeout 20 env PATH="$work/bin:$PATH" STATE_DIR="$work/state" \
       SERVER_POD=server-0 SERVER_STATEFULSET=server SERVER_CONTAINER=server \
       SIGNATURE="$(cat "$work/signature")" REPORT_SECONDS=0 HOSTNAME=run-a "$@" bash "$work/recovery.sh" 2>&1)" || rc=$?
-  [ "$rc" -eq 0 ] || fail "the job exited $rc: $out"
+  [ "$rc" -eq "${WANT_RC:-0}" ] || fail "the job exited $rc, want ${WANT_RC:-0}: $out"
   [ ! -e "$work/state/forbidden" ] || fail "the job did more than read and report: $(cat "$work/state/forbidden")"
   printf '%s\n' "$out"
   cat "$work/state/events" 2>/dev/null || true
@@ -149,6 +160,34 @@ reports "superseded revision" stale_revision FAKE_READY=false FAKE_POD_REV=rev-o
 reports "read-only outranks a superseded revision" read_only_volume \
   FAKE_READY=false FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new FAKE_LOGS="$ro"
 reports "a refused event still logs the finding" read_only_volume FAKE_READY=false FAKE_LOGS="$ro" FAKE_CREATE_RC=1
+
+# A log that cannot be read says nothing about the volume, so neither other
+# cause may be named, and the failed Job is what raises the alert.
+unknown() {
+  local name="$1" out; shift
+  out="$(WANT_RC=1 run "$@")" || fail "$name: $out"
+  [[ "$out" == *'"event":"volume_unknown","pod":"server-0"'* ]] || fail "$name: expected volume_unknown: $out"
+  if [[ "$out" == *'"event":"ignored"'* || "$out" == *stale_revision* || "$out" == *ServerStaleRevision* ]]; then
+    fail "$name: must not name another cause: $out"
+  fi
+  grep -q '"reason":"WorldVolumeUnknown"' <<<"$out" || fail "$name: no Kubernetes event: $out"
+  echo "  ok: $name"
+}
+
+unknown "live log unreadable" FAKE_READY=false FAKE_LIVE_RC=1
+unknown "live log unreadable on a superseded revision" \
+  FAKE_READY=false FAKE_LIVE_RC=1 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
+unknown "neither log readable" FAKE_READY=false FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1
+unknown "live log unreadable and container state unreadable" \
+  FAKE_READY=false FAKE_LIVE_RC=1 FAKE_STARTED= FAKE_STARTED_RC=1
+reports "the previous log still shows read-only" read_only_volume \
+  FAKE_READY=false FAKE_LIVE_RC=1 FAKE_PREVIOUS_LOGS="$ro"
+quiet "no previous log" FAKE_READY=false FAKE_PREVIOUS_RC=1
+reports "no previous log on a superseded revision" stale_revision \
+  FAKE_READY=false FAKE_PREVIOUS_RC=1 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
+quiet "container not started" FAKE_READY=false FAKE_STARTED= FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1
+reports "container not started on a superseded revision" stale_revision \
+  FAKE_READY=false FAKE_STARTED= FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
 
 quiet "healthy pod" FAKE_READY=true FAKE_LOGS="$ro"
 quiet "healthy pod mid-rollout" FAKE_READY=true FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
