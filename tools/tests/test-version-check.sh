@@ -421,7 +421,8 @@ echo "  ok: a held save skips the restart without touching production"
 # lands while the stop waits for the bridge's resume is the old process going
 # down, and a baseline read before the wait would take it for the restart the
 # stop causes and stop watching.
-out="$(capture FAKE_GOOD_ATTEMPT=1 FAKE_CANDIDATE_VERSION=1.26.51.1 FAKE_OWED_ON=2 FAKE_STATE_WAITED='server-uid 1')"
+out="$(capture FAKE_GOOD_ATTEMPT=1 FAKE_CANDIDATE_VERSION=1.26.51.1 FAKE_OWED_ON=2 FAKE_STATE_WAITED='server-uid 1' \
+  HOLD_WAIT_SECONDS=10 HOLD_POLL_SECONDS=0.2)"
 [[ "$out" == *'"event":"restarted"'* ]] \
   || fail "restart during the stop's wait: expected the run to confirm the restart, got: $out"
 [[ "$(trace)" == *"RESTART_SEEN"* ]] \
