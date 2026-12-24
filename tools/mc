@@ -133,7 +133,7 @@ cmd_status() {
   echo "  $SELF where [player]             position, facing and bearings between players"
   echo "  $SELF locate <mob> [--near p]    where mobs of a type are"
   echo "  $SELF tell <player> <message>    message one player"
-  echo "  $SELF run <command> [args...]    any console command"
+  echo "  $SELF run <command> [args...]    any console command (op and allowlist on fwb or seed need --confirm)"
   echo "  $SELF --world fwb|lab|seed|pg    any of the above on another world"
 }
 
@@ -479,8 +479,8 @@ cmd_op() {
   done
   need_player "$player" "$action" "$SELF $action <player>"
   if [ "$action" = op ] && [ -z "$confirm" ] && fwb_guarded; then
-    usage_err "op on $WORLD needs --confirm: operators on fwb, seed or an MC_SELECTOR pod are the owner's decision" \
-      "$SELF --world $WORLD op \"$player\" --confirm once the owner has asked for it; lab and pg need no flag"
+    usage_err "op on $WORLD needs --confirm: operators on fwb, seed, or a pod reached through MC_RELEASE or MC_SELECTOR are the owner's decision" \
+      "$SELF --world $WORLD op \"$player\" --confirm once the owner has asked for it"
   fi
   player_command "$player" "permission list" "$action" "\"$player\""
 }
@@ -504,7 +504,7 @@ cmd_whitelist() {
       need_player "$player" "whitelist $action" "$SELF whitelist $action <player>"
       # Letting someone into the players' world is the same call as op.
       if [ "$action" = add ] && [ -z "$confirm" ] && fwb_guarded; then
-        usage_err "whitelist add on $WORLD needs --confirm: who joins fwb, seed or an MC_SELECTOR pod is the owner's decision" \
+        usage_err "whitelist add on $WORLD needs --confirm: who joins fwb, seed, or a pod reached through MC_RELEASE or MC_SELECTOR is the owner's decision" \
           "$SELF --world $WORLD whitelist add \"$player\" --confirm once the owner has asked for it"
       fi
       # Bedrock renamed the command to allowlist; that is the name sent.
@@ -704,8 +704,37 @@ cmd_bots() {
   esac
 }
 
+# Whether a raw console command changes who may join or who is an operator.
+# The console accepts a leading slash and any letter case, and execute can
+# hand one of these to the server after its own run.
+changes_access() {
+  local -a words
+  read -ra words <<<"${1,,}"
+  local i word next
+  for i in "${!words[@]}"; do
+    [ "$i" -eq 0 ] || [ "${words[i - 1]}" = run ] || continue
+    word="${words[i]#"${words[i]%%[!\"/]*}"}"
+    word="${word%\"}"
+    next="${words[i + 1]:-}"
+    case "$word" in
+      op|deop) return 0 ;;
+      allowlist|whitelist) [ "${next//\"/}" = list ] || [ -z "$next" ] || return 0 ;;
+    esac
+  done
+  return 1
+}
+
 cmd_run() {
+  local confirm=""
+  if [ "${1:-}" = --confirm ]; then confirm=1; shift; fi
+  if [ $# -gt 1 ] && [ "${!#}" = --confirm ]; then confirm=1; set -- "${@:1:$#-1}"; fi
   [ $# -gt 0 ] || err "run needs a command" "$SELF run gamerule showcoordinates true"
+  # The console reads a line at a time, so a second line is a second command.
+  case "$*" in *$'\n'*|*$'\r'*) usage_err "run takes one command, on one line" ;; esac
+  if [ -z "$confirm" ] && fwb_guarded && changes_access "$*"; then
+    usage_err "run $* on $WORLD needs --confirm: who joins or operates fwb, seed, or a pod reached through MC_RELEASE or MC_SELECTOR is the owner's decision" \
+      "$SELF --world $WORLD run --confirm $* once the owner has asked for it"
+  fi
   local pod; pod="$(server_pod)" || exit 1
   send "$pod" "$@"
   sleep 2
@@ -1649,7 +1678,7 @@ $SELF — console access to the Minecraft Bedrock servers
   $SELF locate <mob> [--near p]    where mobs of a type are (map frames, fwb)
   $SELF op|deop <player>           grant or remove operator (op on fwb or seed needs --confirm)
   $SELF whitelist add|remove|list  the server's allowlist (add on fwb or seed needs --confirm)
-  $SELF run <command> [args...]    any console command
+  $SELF run <command> [args...]    any console command (op and allowlist on fwb or seed need --confirm)
   $SELF bots [ls|park|unpark]      park or restore the afk bots (fwb)
   $SELF presence [ls|park|unpark]  park or restore any actor (fwb)
   $SELF cull --types <a,b> ...     remove mob types world-wide (fwb)

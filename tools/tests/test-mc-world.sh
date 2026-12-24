@@ -176,7 +176,45 @@ for cmd in "op Alice" "whitelist add Alice"; do
   # shellcheck disable=SC2086
   run MC_RELEASE=jdwillmsen-fwb-seed-prd -- --world lab $cmd
   [ "$rc" = 2 ] || fail "$cmd reaching seed's pod through MC_RELEASE must need --confirm, got $rc: $out"
+  [ ! -s "$work/sent" ] || fail "$cmd through MC_RELEASE sent without --confirm: $(cat "$work/sent")"
+  grep -q 'needs --confirm' <<<"$out" || fail "$cmd through MC_RELEASE must say what it needs: $out"
+  grep -q 'need no flag' <<<"$out" && fail "the refusal must not say lab needs no flag when lab was refused: $out"
 done
+
+# The same guard holds for the raw console, however the command is spelled.
+for w in fwb seed; do
+  for raw in "op Alice" "deop Alice" "/op Alice" "OP Alice" "//Deop Alice" "allowlist add Alice" \
+      "allowlist remove Alice" "allowlist off" "whitelist add Alice" "Whitelist Remove Alice" \
+      "/allowlist add Alice" "execute as @a run op Alice"; do
+    # shellcheck disable=SC2086 # sent as separate words here, as one below
+    run -- --world "$w" run $raw
+    [ "$rc" = 2 ] || fail "run $raw on $w must be refused, got $rc: $out"
+    [ ! -s "$work/sent" ] || fail "run $raw on $w sent: $(cat "$work/sent")"
+    run -- --world "$w" run "  $raw"
+    [ "$rc" = 2 ] || fail "run \"$raw\" as one word on $w must be refused, got $rc: $out"
+    [ ! -s "$work/sent" ] || fail "run \"$raw\" as one word on $w must be refused, got $rc: $out"
+    grep -q 'needs --confirm' <<<"$out" || fail "the refusal must say what it needs: $out"
+  done
+done
+run -- --world fwb run $'say hi\nop Alice'
+[ "$rc" = 2 ] || fail "a second line must not reach the console, got $rc: $out"
+[ ! -s "$work/sent" ] || fail "a second line must not reach the console, got $rc: $out"
+run MC_RELEASE=jdwillmsen-fwb-seed-prd -- --world lab run op Alice
+[ "$rc" = 2 ] || fail "run op through MC_RELEASE must be refused, got $rc: $out"
+[ ! -s "$work/sent" ] || fail "run op through MC_RELEASE must be refused, got $rc: $out"
+for args in "--confirm op Alice" "op Alice --confirm"; do
+  # shellcheck disable=SC2086
+  run -- --world seed run $args
+  [ "$(cat "$work/sent")" = 'op Alice' ] || fail "run $args must send op Alice without the flag: $(cat "$work/sent")"
+done
+for raw in "allowlist list" "say op" "gamerule showcoordinates true"; do
+  # shellcheck disable=SC2086
+  run -- --world fwb run $raw
+  [ "$(cat "$work/sent")" = "$raw" ] || fail "run $raw on fwb needs no flag: $rc $out"
+done
+run -- --world lab run op Alice
+[ "$(cat "$work/sent")" = 'op Alice' ] || fail "run op on lab needs no flag: $rc $out"
+echo "  ok: run cannot change operators or the allowlist on fwb or seed without --confirm"
 logs "Opped: Alice"
 run -- --world seed op Alice --confirm
 [ "$(cat "$work/sent")" = 'op "Alice"' ] || fail "op on seed with --confirm must send: $(cat "$work/sent")"
