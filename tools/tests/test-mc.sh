@@ -18,7 +18,18 @@ mkdir -p "$work/bin"
 cat > "$work/bin/kubectl" <<'SHIM'
 #!/usr/bin/env bash
 case "$1" in
-  get)  printf '%s' "${FAKE_GET:-server-0}" ;;
+  get)
+    # FAKE_POD stands a pod with a sidecar listed first in its status, ready
+    # and never restarted, before a server that is neither.
+    if [[ -n "${FAKE_POD:-}" && "$*" == *containerStatuses* ]]; then
+      if [[ "$*" == *"containerStatuses[0].ready"* ]]; then printf 'true'
+      elif [[ "$*" == *"containerStatuses[0].restartCount"* ]]; then printf '0'
+      elif [[ "$*" == *"[?(@.name=='${FAKE_POD%-0}')].ready"* ]]; then printf 'false'
+      elif [[ "$*" == *"[?(@.name=='${FAKE_POD%-0}')].restartCount"* ]]; then printf '4'
+      fi
+    else
+      printf '%s' "${FAKE_GET:-${FAKE_POD:-server-0}}"
+    fi ;;
   exec) shift; while [[ "$1" != "--" ]]; do shift; done; shift 2; printf '%s\n' "$*" >> "$CAPTURE" ;;
   logs)
     # FAKE_BINARY prepends a real NUL. It cannot come in through FAKE_LOGS:
@@ -131,6 +142,13 @@ grep -q "MCMAP1" <<<"$out" && fail "run printed the map's own lines as the comma
 out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" MC_NAMESPACE=test-ns FAKE_NOISE=100 \
        FAKE_LOGS="There are 3/10 players online:" bash "$mc" say hello)"
 grep -q "recipients: 3/10" <<<"$out" || fail "say must count its recipients through the map's lines: $out"
+
+# A sidecar's readiness says nothing of the server's.
+out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" MC_NAMESPACE=test-ns \
+       FAKE_POD=rel-minecraft-bedrock-0 bash "$mc")"
+grep -qx "ready: false" <<<"$out" || fail "status must report the server's readiness: $out"
+grep -qx "restarts: 4" <<<"$out" || fail "status must report the server's restarts: $out"
+echo "  ok: status reads the server container, not the first one listed"
 
 # Most commands print nothing, so the window then holds only the map's lines.
 out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" MC_NAMESPACE=test-ns FAKE_NOISE=100 FAKE_REPLY_AGE=60 \

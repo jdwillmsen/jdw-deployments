@@ -102,12 +102,15 @@ console_recent() {
 }
 
 cmd_status() {
-  local pod ready restarts online
+  local pod container ready restarts online
   pod="$(server_pod)" || exit 1
+  # By name: a pod with sidecars does not list the server first in its status.
+  # The server's container is named as its StatefulSet is.
+  container="${pod%-*}"
   ready="$(kubectl get pod -n "$NAMESPACE" "$pod" \
-    -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null)"
+    -o jsonpath="{.status.containerStatuses[?(@.name=='$container')].ready}" 2>/dev/null)"
   restarts="$(kubectl get pod -n "$NAMESPACE" "$pod" \
-    -o jsonpath='{.status.containerStatuses[0].restartCount}' 2>/dev/null)"
+    -o jsonpath="{.status.containerStatuses[?(@.name=='$container')].restartCount}" 2>/dev/null)"
 
   echo "world: $WORLD"
   echo "pod: $pod"
