@@ -116,15 +116,17 @@ for slot in range(18, 26):
     line = f"replaceitem block 3 64 -403 slot.container {slot} iron_sword 1"
     assert restock.count(line) == 1 and line not in equip, slot
 
-# A dead unit keeps its kit: the world rule is set once, ever, and then left to
-# whoever changes it by hand.
+# A dead unit keeps its kit and creepers break no blocks: each world rule is set
+# once, ever, and then left to whoever changes it by hand. A world that already
+# has the first (marker at 1) still gets the second.
 tick = [l.strip() for l in cm["tick.mcfunction"].splitlines()]
 guard = ["scoreboard players add rules unitkit 0",
          "execute if score rules unitkit matches 0 run gamerule keepinventory true",
-         "scoreboard players set rules unitkit 1"]
+         "execute if score rules unitkit matches ..1 run gamerule mobgriefing false",
+         "scoreboard players set rules unitkit 2"]
 at = tick.index(guard[0])
-assert tick[at:at + 3] == guard, tick
-assert tick.count("scoreboard players set rules unitkit 1") == 1 and sum("keepinventory" in l for l in tick) == 1
+assert tick[at:at + 4] == guard, tick
+assert sum("gamerule" in l for l in tick) == 2
 
 # The Dota kit ships byte-for-byte and the function loads it with its entities.
 kit = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "crew-lab-unit-kit")["binaryData"]["dota_kit.mcstructure"]
