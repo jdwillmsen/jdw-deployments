@@ -123,6 +123,7 @@ data:
       if (id === "kits:arrange") system.runTimeout(() => arrange(sourceEntity, message.trim()), 40);
       if (id === "kits:warrior") system.runTimeout(() => dress(sourceEntity, message.trim()), 40);
       if (id === "kits:refit") refit(sourceEntity, message.trim());
+      if (id === "kits:shed") shed(sourceEntity, message.trim());
       if (id === "kits:dog") adopt(sourceEntity, message.trim());
       if (id === "kits:cats" && sourceEntity.name === PETS_OWNER) keepCats(sourceEntity);
     });
@@ -239,29 +240,64 @@ data:
       arrange(player, owner);
     }
 
-    // What a kit carries unnamed. A refit takes these back first, or every one
-    // would leave another totem and another stack behind.
-    const KIT_SUPPLIES = new Set(["minecraft:arrow", "minecraft:golden_apple", "minecraft:golden_carrot", "minecraft:totem_of_undying"]);
+    // The names the kit catalog gives its gear. Nothing else is ever cleared.
+    const KIT_GEAR = /^(Common|Uncommon|Rare|Epic|Legendary|Mythic) (Vanguard|Duelist|Berserker|Ranger|Arbalist|Skybreaker|Lancer|Tidecaller|Scout|Miner|Homesteader|Nether Raider) /;
+    const EQUIPPED = [...Object.values(WORN), EquipmentSlot.Offhand];
+    const plain = (item) => item?.nameTag?.replace(/§./g, "").replace(/!!/g, "").trim();
+    // A named piece is known by its name, food and arrows by their type.
+    const keyOf = (item) => plain(item) || item.typeId;
 
-    // A squad warrior short of any piece gets its whole kit again, in place of
-    // what is left of the old one.
+    // Another role's chestplate on its back is a kit a run handed out.
+    function wearsOtherRole(player, owner) {
+      const chest = plain(player.getComponent("equippable").getEquipment(EquipmentSlot.Chest));
+      return !!chest && KIT_GEAR.test(chest) && !chest.startsWith(`${owner} `);
+    }
+
+    // A squad warrior short of a piece gets the pieces it lacks and no others.
+    // The loaded kit is sorted the same tick: what it lacks goes straight into
+    // its inventory, so no warrior standing by can pick a piece up, and what it
+    // already has is discarded, so nothing piles up.
     function refit(player, owner) {
+      if (!player.isValid || wearsOtherRole(player, owner)) return;
+      const inv = player.getComponent("inventory").container;
+      const worn = player.getComponent("equippable");
+      const have = new Set();
+      for (let i = 0; i < inv.size; i++) if (inv.getItem(i)) have.add(keyOf(inv.getItem(i)));
+      for (const slot of EQUIPPED) if (worn.getEquipment(slot)) have.add(keyOf(worn.getEquipment(slot)));
+      const dropped = () => player.dimension.getEntities({ type: "minecraft:item", location: player.location, maxDistance: 3 });
+      const before = new Set(dropped().map((e) => e.id));
+      player.runCommand(`function kits/${owner.split(" ")[1].toLowerCase()}/t5`);
+      for (const entity of dropped()) {
+        if (before.has(entity.id)) continue;
+        const item = entity.getComponent("item")?.itemStack;
+        // A full inventory leaves the piece lying to be picked up later.
+        if (item && (have.has(keyOf(item)) || !inv.addItem(item))) entity.remove();
+      }
+    }
+
+    // A warrior already in its own kit drops the other kits' gear and second
+    // copies of its own, picked up where another warrior fell or was kitted.
+    function shed(player, owner) {
       if (!player.isValid) return;
       const inv = player.getComponent("inventory").container;
       const worn = player.getComponent("equippable");
-      const plain = (item) => item?.nameTag?.replace(/§./g, "").replace(/!!/g, "").trim();
-      const [tier, role] = owner.split(" ");
-      // Another role's chestplate on its back is a kit a run handed out.
-      const chest = plain(worn.getEquipment(EquipmentSlot.Chest));
-      if (chest?.startsWith(`${tier} `) && !chest.startsWith(`${owner} `)) return;
-      const ofKit = (item) => !!item && (KIT_SUPPLIES.has(item.typeId) || !!plain(item)?.startsWith(`${tier} `));
+      if (!plain(worn.getEquipment(EquipmentSlot.Chest))?.startsWith(`${owner} `)) return;
+      const kept = new Set();
+      // False for a piece to clear. Worn pieces are asked first, so the copy
+      // that stays is the one in use.
+      const keep = (item) => {
+        const name = plain(item);
+        if (!name || !KIT_GEAR.test(name)) return true;
+        if (!name.startsWith(`${owner} `) || kept.has(name)) return false;
+        kept.add(name);
+        return true;
+      };
+      for (const slot of EQUIPPED) {
+        if (worn.getEquipment(slot) && !keep(worn.getEquipment(slot))) worn.setEquipment(slot);
+      }
       for (let i = 0; i < inv.size; i++) {
-        if (ofKit(inv.getItem(i))) inv.setItem(i);
+        if (inv.getItem(i) && !keep(inv.getItem(i))) inv.setItem(i);
       }
-      for (const slot of [...Object.values(WORN), EquipmentSlot.Offhand]) {
-        if (ofKit(worn.getEquipment(slot))) worn.setEquipment(slot);
-      }
-      player.runCommand(`function kits/${role.toLowerCase()}/t5`);
     }
 
     function arrange(player, owner) {
@@ -347,11 +383,12 @@ data:
     the kit's pickup and the script that wears it about 2 s later, so a slow
     pickup never produces a second kit and a full inventory cannot loop. A
     warrior with any piece of its kit neither worn nor carried (a join, a
-    death, a loss) has what is left taken back and the whole kit loaded again,
-    so nothing piles up; one carried but not worn gets the wearing step alone,
-    which also drops pieces of another role's kit picked up when the squad
-    stood together. A warrior wearing another role's chestplate was handed that
-    kit by a run and is left alone. The kits carry fewer golden apples than the
+    death, a loss) is given just what it lacks; one carried but not worn gets
+    the wearing step, which also drops another role's pieces. A warrior in its
+    own kit sheds other kits' gear and second copies of its own, never food or
+    blocks. One wearing another role's chestplate was handed that kit by a run
+    and is left alone, and a duel's hold on kitwait stops all of it. The kits
+    carry fewer golden apples than the
     plain kit did, so they are topped up outside the cooldown, by give because
     the kit's items own the hotbar. A top-up that did not land (a full
     inventory) starts the cooldown too, so it is retried every 16 s, not 2 s. */}}
@@ -372,6 +409,7 @@ data:
     execute as @a[name={{ $n }},{{ $carried }}] run scriptevent kits:warrior Legendary {{ title $kit }}
     execute as @a[name={{ $n }},{{ $carried }}] run scoreboard players set @s kitwait 4
     {{- end }}
+    execute as @a[name={{ $n }},scores={kitwait=..0}] run scriptevent kits:shed Legendary {{ title $kit }}
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem={item=golden_apple,quantity=0}] run give @s golden_apple 16
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem={item=golden_apple,quantity=0}] run scoreboard players set @s kitwait 8
     {{- else if $lab }}

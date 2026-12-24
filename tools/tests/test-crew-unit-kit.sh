@@ -73,6 +73,7 @@ for name, role in squad_kit.items():
         want += gated(item, slot, "0", "refit", 8)
     for item, slot in armour:
         want += gated(item, slot, "1..", "warrior", 4)
+    want.append(f'execute as @a[name="{name}",scores={{kitwait=..0}}] run scriptevent kits:shed Legendary {role.title()}')
     want += [f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run give @s golden_apple 16',
              f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run scoreboard players set @s kitwait 8']
     assert got == want, (name, got)
@@ -181,7 +182,7 @@ assert 0 < equip.count("tag=kitted] run give @s bread") == equip.count("tag=!kit
 for role in set(squad_kit.values()):
     assert f"functions/kits/{role}/t5.mcfunction" in names, role
 assert "run function kits/" not in equip
-assert 'runCommand(`function kits/${role.toLowerCase()}/t5`)' in cm["main.js"]
+assert 'runCommand(`function kits/${owner.split(" ")[1].toLowerCase()}/t5`)' in cm["main.js"]
 assert "MOB_GEAR" in cm["main.js"] and "EquipmentSlot.Head" in cm["main.js"]
 
 assert any(v["name"] == "unit-kit" and v["configMap"]["name"] == "crew-lab-unit-kit" for v in sts["volumes"])
@@ -285,35 +286,61 @@ if (left !== "golden_apple,netherite_sword" || worn.Feet?.typeId !== "minecraft:
   process.exit(1);
 }
 
-// A refit takes back every piece and supply of the old kit before it loads the
-// new one, so nothing piles up, and keeps whatever else the warrior picked up.
-const commands = [];
-player.runCommand = (c) => commands.push(c);
+// A warrior in its own kit sheds another kit's gear and a second copy of its
+// own; food, arrows, blocks and a person's named sword stay.
 const reset = (chest) => {
   slots.splice(0, slots.length,
     item("§6§lLegendary Duelist Sword", "minecraft:netherite_sword"),
-    item(undefined, "minecraft:totem_of_undying"),
+    item("§6§lLegendary Duelist Sword", "minecraft:netherite_sword"),
+    item("§9Rare Ranger Bow", "minecraft:bow"),
+    item("§6§lLegendary Duelist Boots", "minecraft:netherite_boots"),
     item(undefined, "minecraft:golden_carrot"),
-    item(undefined, "minecraft:rotten_flesh"),
+    item(undefined, "minecraft:totem_of_undying"),
+    item(undefined, "minecraft:stone"),
     item("§r§bDota's Sword", "minecraft:netherite_sword"));
   inventory.size = slots.length;
   for (const k of Object.keys(worn)) delete worn[k];
   worn.Chest = chest;
+  worn.Feet = item("§6§lLegendary Duelist Boots", "minecraft:netherite_boots");
   worn.Offhand = item("§6§lLegendary Vanguard Shield", "minecraft:shield");
-  commands.length = 0;
 };
 const state = () => slots.filter(Boolean).map((s) => s.typeId.split(":")[1]).join();
 reset(item("§6§lLegendary Duelist Chestplate", "minecraft:netherite_chestplate"));
-handler({ id: "kits:refit", message: "Legendary Duelist", sourceEntity: player });
-if (state() !== "rotten_flesh,netherite_sword" || worn.Chest || worn.Offhand || commands.join() !== "function kits/duelist/t5") {
-  console.error("refit kept", state(), JSON.stringify(worn), commands);
+handler({ id: "kits:shed", message: "Legendary Duelist", sourceEntity: player });
+if (state() !== "netherite_sword,golden_carrot,totem_of_undying,stone,netherite_sword" || worn.Offhand || !worn.Feet || !worn.Chest) {
+  console.error("shed kept", state(), JSON.stringify(worn));
   process.exit(1);
 }
-// Another role's chestplate was handed out by a run: leave all of it alone.
 reset(item("§6§lLegendary Ranger Chestplate", "minecraft:netherite_chestplate"));
+handler({ id: "kits:shed", message: "Legendary Duelist", sourceEntity: player });
+if (slots.filter(Boolean).length !== 8 || !worn.Offhand) {
+  console.error("shed stripped a kit a run handed out", state());
+  process.exit(1);
+}
+
+// A refit hands over only the lacking pieces and discards the rest of the kit,
+// leaving nothing on the ground. Nothing held is touched.
+let entities = [];
+const dropped = (id, nameTag, typeId) => ({
+  id, typeId: "minecraft:item",
+  getComponent: () => ({ itemStack: item(nameTag, typeId) }),
+  remove() { entities = entities.filter((e) => e !== this); },
+});
+reset(item("§6§lLegendary Duelist Chestplate", "minecraft:netherite_chestplate"));
+entities = [dropped("old", undefined, "minecraft:golden_carrot")];
+const given = [];
+inventory.addItem = (i) => void given.push(i.typeId.split(":")[1]);
+player.location = {};
+player.dimension = { getEntities: () => [...entities] };
+player.runCommand = () => entities.push(
+  dropped("a", "§6§lLegendary Duelist Helmet", "minecraft:netherite_helmet"),
+  dropped("b", "§6§lLegendary Duelist Sword", "minecraft:netherite_sword"),
+  dropped("c", undefined, "minecraft:golden_carrot"),
+  dropped("d", undefined, "minecraft:golden_apple"));
+const before = state();
 handler({ id: "kits:refit", message: "Legendary Duelist", sourceEntity: player });
-if (commands.length || slots.filter(Boolean).length !== 5 || !worn.Chest) {
-  console.error("refit replaced a kit a run handed out", state(), commands);
+if (entities.map((e) => e.id).join() !== "old" || given.join() !== "netherite_helmet,golden_apple" || state() !== before) {
+  console.error("refit left", entities.map((e) => e.id), "gave", given, state());
   process.exit(1);
 }""")
 PY
