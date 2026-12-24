@@ -182,10 +182,10 @@ for uid, name in other.items():
     assert len(lab_images) == 1, lab_images
     assert lab_images.pop().startswith("ghcr.io/jdwillmsen/minecraft-crew-raknet:"), "lab image"
     # The lab's unit-kit pack, rebuild job and gate must not name it: they
-    # would restart the lab or skip a real player. crew-control's roster lists
-    # it once it runs, so that one is expected.
+    # would restart the lab or skip a real player. crew-control's roster and
+    # registry list it once it runs, so those are expected.
     for d in docs:
-        if d["metadata"]["name"] not in (uid, "crew-control"):
+        if d["metadata"]["name"] not in (uid, "crew-control", "crew-registry"):
             assert name not in json.dumps(d), (name, d["kind"], d["metadata"]["name"])
 
 # A unit whose first lookups stall must get minutes to answer /healthz once

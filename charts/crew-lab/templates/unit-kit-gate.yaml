@@ -1,14 +1,7 @@
 {{- if .Values.unitKitGate.enabled }}
 {{- $name := "unit-kit-gate" }}
 {{- $serverPod := printf "%s-minecraft-bedrock-0" .Release.Name }}
-{{- $rev := "" }}
-{{- range (index .Values "minecraft-bedrock").initContainers }}
-{{- if eq .name "install-unit-kit" }}
-{{- range .env }}
-{{- if eq .name "UNIT_KIT_REV" }}{{ $rev = .value }}{{ end }}
-{{- end }}
-{{- end }}
-{{- end }}
+{{- $rev := include "crew.unitKitRev" . }}
 {{- if not $rev }}{{ fail "unitKitGate needs UNIT_KIT_REV on the install-unit-kit init container" }}{{ end }}
 {{- $nonHuman := list }}
 {{- range include "crew.units" $ | fromYamlArray }}{{ if include "crew.onLab" . }}{{ $nonHuman = append $nonHuman .name }}{{ end }}{{ end }}

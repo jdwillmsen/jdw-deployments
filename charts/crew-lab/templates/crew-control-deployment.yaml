@@ -65,6 +65,10 @@ spec:
             - name: PROMETHEUS_URL
               value: {{ . | quote }}
             {{- end }}
+            # Wins over CREW_UNITS, which stands in only when the file is
+            # refused at start.
+            - name: CREW_REGISTRY_FILE
+              value: /registry/registry.yaml
             - name: CREW_UNITS
               value: {{ $units | toJson | quote }}
             - name: LISTEN_ADDR
@@ -152,6 +156,10 @@ spec:
             - name: invites
               mountPath: /invites
               readOnly: true
+            # The directory, not a subPath, which would never see an update.
+            - name: registry
+              mountPath: /registry
+              readOnly: true
             {{- if .Values.crew.control.xbox.enabled }}
             - name: xbox
               mountPath: /xbox
@@ -170,6 +178,11 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: crew-control
+        # No checksum annotation for it: crew-control re-reads the file, so a
+        # change must not roll the pod.
+        - name: registry
+          configMap:
+            name: crew-registry
         - name: invites
           secret:
             secretName: {{ .Values.crew.control.invitesSecretName }}

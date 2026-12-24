@@ -265,7 +265,8 @@ init container unpacks; a change ships like any pack edit, with a
 ### Kit rollouts
 
 `UNIT_KIT_REV` is a checksum of the rendered pack and the install container,
-so a kit change cannot merge without a new revision. With `unitKitGate.enabled`
+so a kit change cannot merge without a new revision. Every lab unit carries it
+as `CREW_KIT_REV`, so a new revision also restarts them all. With `unitKitGate.enabled`
 (on in `values-prd.yaml`) every sync first runs the `unit-kit-gate` PreSync
 job. It passes at once when the server pod already runs the new revision or
 does not exist, and otherwise waits up to `unitKitGate.waitSeconds` (600) for
@@ -331,8 +332,8 @@ and at most `crew.camera.maxViewers` people can watch one unit at once.
 Keys: `1`-`9` pick a unit, `c` cycles the camera mode (`first`, `third`, `orbit`,
 `top`), `w` toggles the wall of all units.
 
-crew-control (`crew.control`) renders its unit list from `crew.units`, skipping
-any with `replicas: 0`, and proxies only each unit's camera routes. The route
+crew-control (`crew.control`) takes its unit list from `crew.units` (see
+[Unit registry](#unit-registry)) and proxies only each unit's camera routes. The route
 allow-lists `/`, `/camera`, `/units`, `/v1/units/stream`, `/static`, `/signin`,
 `/auth`, `/v1/work`, `/v1/jobs`, `/v1/places`, `/v1/heatmap`, `/v1/insights`, `/v1/capacity` and
 `/v1/units/{id}/explain`, `/v1/units/{id}/inventory/changes`, `/v1/events`, `/v1/replay/positions`, `/v1/appearance` and `GET /v1/metrics/query`, all served by crew-control.
@@ -466,6 +467,25 @@ server pod, `get` its logs and `create` on `pods/exec`. `concurrencyPolicy` is
 kubectl -n jdwillmsen-prd create job --from=cronjob/lab-field-rebuild lab-field-rebuild-now
 kubectl -n jdwillmsen-prd logs job/lab-field-rebuild-now -c rebuild
 ```
+
+## Unit registry
+
+The `crew-registry` ConfigMap declares the lab world (`crew.world`) and every
+unit in `crew.units`, and crew-control reads it from the file named by
+`CREW_REGISTRY_FILE` (format in the crew-control README in gameops; releases
+before 1.55.0 ignore it). It re-reads the file, so a change to the file alone
+takes effect about a minute or two after the sync, with no restart.
+
+- A file with any fault is refused whole and the last good one kept.
+  crew-control logs `registry_invalid` and `crew_registry_valid` reads 0.
+- A unit with `replicas: 0` stays listed. The registry has no stopped state, so
+  the console shows it as unreachable, and it is not marked as stopped.
+- A unit taken out of the file fails its unfinished work.
+- `CREW_UNITS` is still rendered for one release, without stopped units, and is
+  used only if the file is refused at start. While it is rendered, adding,
+  removing, renaming or stopping a unit changes crew-control's pod and restarts
+  it. Changes to `places`, `operators` or the level do too.
+- A unit on another server is listed in the lab's world, as `CREW_UNITS` has it.
 
 ## Jobs and places
 

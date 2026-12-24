@@ -23,6 +23,23 @@ true
 {{- end -}}
 {{- end -}}
 
+{{/*
+The unit-kit pack revision the lab server is given, from the init container that
+installs the pack; empty without one. The gate, the units and the registry all
+read it here, so they cannot disagree.
+*/}}
+{{- define "crew.unitKitRev" -}}
+{{- $rev := "" -}}
+{{- range (index .Values "minecraft-bedrock").initContainers -}}
+{{- if eq .name "install-unit-kit" -}}
+{{- range .env -}}
+{{- if eq .name "UNIT_KIT_REV" -}}{{- $rev = .value -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $rev -}}
+{{- end -}}
+
 {{- define "crew.control.dbSecret.name" -}}
 crew-control-db
 {{- end -}}
