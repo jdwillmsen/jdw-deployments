@@ -236,19 +236,74 @@ reps = {d["metadata"]["name"]: d["spec"]["replicas"]
 assert reps == {**{"crew-23": 1, "crew-27": 1}, **{k: (0 if k == "crew-02" else 1) for k in {"crew-01": "Agate", "crew-02": "Basalt", "crew-03": "Cobble", "crew-04": "Dusty", "crew-05": "Ember", "crew-06": "Flint", "crew-07": "Gravel", "crew-08": "Hazel", "crew-09": "Ingot", "crew-10": "Jasper", "crew-11": "Kettle", "crew-12": "Loam", "crew-13": "Marble", "crew-14": "Nugget", "crew-15": "Onyx", "crew-16": "Pebble", "crew-17": "Quartz", "crew-18": "Rusty", "crew-19": "Slate", "crew-20": "Tinder", "crew-21": "Umber", "crew-22": "Vein", "crew-24": "Xeno", "crew-25": "Yarrow", "crew-26": "Zinc"}}}, reps
 PY
 
+# A unit on another server has to name its image, and a lab unit's home has one
+# key: the other would set HOME_POS a second time.
+if helm template crew-lab "$chart" --namespace jdwillmsen-prd -f "$chart/values.yaml" \
+    -f "$chart/values-fwb-seed-unit.yaml" --set crew.fwbSeedUnits[0].imageTag=null > "$work/bad.yaml" 2> "$work/bad.err"; then
+  fail "a unit on another server with no imageTag rendered"
+fi
+grep -q "needs its own imageTag" "$work/bad.err" || fail "a missing imageTag failed without saying so: $(cat "$work/bad.err")"
+if helm template crew-lab "$chart" --namespace jdwillmsen-prd -f "$chart/values.yaml" \
+    --set-string 'crew.units[0].survival.homePos=1\,64\,1' > "$work/bad.yaml" 2> "$work/bad.err"; then
+  fail "a lab unit with survival.homePos rendered"
+fi
+grep -q "set HOME_POS twice" "$work/bad.err" || fail "survival.homePos failed without saying so: $(cat "$work/bad.err")"
+
 # A lab crew bump restarts every unit at once, so Renovate must neither merge
 # nor propose one.
 python3 - "$here/renovate.json" <<'PY' || fail "Renovate can update the lab's crew image"
-import json, sys
+import json, re, sys
+
+def glob(pattern):
+    out, i, depth = "", 0, 0
+    while i < len(pattern):
+        c = pattern[i]
+        if pattern[i:i + 2] == "**":
+            out, i = out + ".*", i + 2
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+        out += {"*": "[^/]*", "?": "[^/]", "{": "(?:", "}": ")", "[": "[", "]": "]",
+                ",": "|" if depth else ","}.get(c, re.escape(c))
+        i += 1
+    return out
+
+# Renovate's string patterns: an exact name, a glob, /regex/, and ! to negate.
+def one(pattern, value):
+    if pattern == "*":
+        return True
+    regex = re.fullmatch(r"/(.*)/(i?)", pattern)
+    if regex:
+        return re.search(regex[1], value, re.I if regex[2] else 0) is not None
+    return re.fullmatch(glob(pattern), value, re.I) is not None
+
+def matches(patterns, value):
+    yes = [p for p in patterns if not p.startswith("!")]
+    no = [p[1:] for p in patterns if p.startswith("!")]
+    return (not yes or any(one(p, value) for p in yes)) and not any(one(p, value) for p in no)
+
+def effective(rules, update):
+    result = {"enabled": True, "automerge": False}
+    for rule in rules:
+        wanted = [k for k in rule if k.startswith(("match", "exclude"))]
+        unknown = [k for k in wanted if k not in update]
+        assert not unknown, f"teach this test the matcher(s) {unknown}"
+        if all(matches(rule[k], update[k]) for k in wanted):
+            result.update({k: rule[k] for k in result if k in rule})
+    return result
+
 rules = json.load(open(sys.argv[1]))["packageRules"]
 for name in ("ghcr.io/jdwillmsen/minecraft-crew", "ghcr.io/jdwillmsen/minecraft-crew-raknet"):
-    lab = [r for r in rules if name in r.get("matchPackageNames", [])
-           and r.get("matchFileNames", ["charts/crew-lab/values.yaml"]) == ["charts/crew-lab/values.yaml"]]
-    off = [i for i, r in enumerate(lab) if r.get("enabled") is False]
-    assert off, f"{name}: no rule turns its lab updates off"
-    assert not any(r.get("enabled") for r in lab[off[-1] + 1:]), f"{name}: a later rule turns them back on"
-    if name.endswith("-raknet"):
-        assert not any(r.get("automerge") for r in lab), f"{name}: a rule automerges it"
+    for kind in ("major", "minor", "patch", "digest", "pin"):
+        got = effective(rules, {
+            "matchPackageNames": name, "matchDepNames": name,
+            "matchFileNames": "charts/crew-lab/values.yaml", "matchUpdateTypes": kind,
+            "matchManagers": "helm-values", "matchDatasources": "docker"})
+        assert not got["enabled"], f"{name}: a {kind} update is proposed for the lab"
+        if name.endswith("-raknet"):
+            assert not got["automerge"], f"{name}: a {kind} update would automerge"
 PY
 
 echo "PASS: crew units render as expected"

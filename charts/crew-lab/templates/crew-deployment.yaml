@@ -62,6 +62,11 @@ spec:
             - name: data
               mountPath: /data
       {{- end }}
+      {{- /* A unit on another server speaks that server's protocol, which the
+      lab's tag says nothing about. */}}
+      {{- if and $unit.server (not $unit.imageTag) }}
+      {{- fail (printf "unit %s: a unit with server needs its own imageTag; crew.image.tag is the lab's" $unit.id) }}
+      {{- end }}
       containers:
         - name: crew
           image: "{{ if $unit.server }}{{ $.Values.crew.image.serverRepository }}{{ else }}{{ $.Values.crew.image.repository }}{{ end }}:{{ $unit.imageTag | default $.Values.crew.image.tag }}"
@@ -122,6 +127,9 @@ spec:
             every worker setting below in idle mode, so none is rendered. */}}
             {{- $lab := include "crew.labRole" $unit }}
             {{- if include "crew.onLab" $unit }}
+            {{- if (default dict $unit.survival).homePos }}
+            {{- fail (printf "unit %s: a lab unit takes homePos, not survival.homePos, which would set HOME_POS twice" $unit.id) }}
+            {{- end }}
             - name: HOME_POS
               value: {{ include "crew.homePos" (dict "unit" $unit "crew" $.Values.crew) | quote }}
             {{- end }}
