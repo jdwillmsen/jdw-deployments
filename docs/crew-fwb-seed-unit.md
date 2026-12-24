@@ -8,7 +8,19 @@ unit with a `server` override (`charts/crew-lab/README.md`, "Units on another
 server"); the lab's unit-kit pack, rebuild job, gate and yards ignore it, and it has
 its own gear chest through `survival`, so the lab server is not restarted.
 
-It runs at `replicas: 1`; set `replicas: 0` (not `kubectl scale`, Argo reverts it) to stop it.
+**It is not currently deployed.** `argocd/prd/config.yaml` leaves
+`values-fwb-seed-unit.yaml` out of the `crew-lab` app: crew-control takes at most
+26 units and `crew-27` has the last slot. To bring the unit back, first raise the
+cap in the crew-control source (`maxUnits` in
+`jdwillmsen/gameops`, `minecraft/crew-control/internal/roster`) and release it,
+then in this repo run that version, raise `CAP` in
+`tools/tests/test-crew-lab-unit-cap.sh` and add the file back to `valueFiles`.
+The rest of this page applies once it is deployed.
+
+Its copy of the sign-in stays on `crew-shared` (`/data/crew-23/auth`) in the
+meantime; do not remove it unless the owner asks.
+
+The file sets `replicas: 1`; set `replicas: 0` (not `kubectl scale`, Argo reverts it) to stop it.
 
 ## Can one account be on two servers? (read from the code, not run)
 

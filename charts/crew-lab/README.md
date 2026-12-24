@@ -69,7 +69,7 @@ Service and PVC named by its `id`, and joins the server under its `name`.
 | `crew-03` | Cobble |
 | `crew-21` | Umber (mender) |
 | `crew-22` | Vein (builder) |
-| `crew-23` | fwb-afk-bot-2 (another server) |
+| `crew-23` | fwb-afk-bot-2 (another server, not currently deployed) |
 | `crew-24` | Xeno (warrior, `lab-bravo` vanguard) |
 | `crew-25` | Yarrow (warrior, `lab-bravo` striker) |
 | `crew-26` | Zinc (warrior, `lab-bravo` ranger) |
@@ -152,7 +152,9 @@ pack's equip and restock functions, the lab rebuild and unit-kit gate player
 lists, the join stagger and the kit chest. The lab server's rendered output does
 not change, so adding or removing such a unit never restarts it. Its standing
 work is `workPlan`, a list of task bodies rendered as `WORK_PLAN`. `crew-23` is
-the one today (`docs/crew-fwb-seed-unit.md`). It is defined under
+the one such unit (`docs/crew-fwb-seed-unit.md`). It is not currently deployed:
+crew-control takes at most 26 units, so bringing it back needs that cap raised
+in the crew-control source first. It is defined under
 `crew.fwbSeedUnits` in `values-fwb-seed-unit.yaml`, its own file so that a
 change to it is reviewed as a change to fwb-seed rather than to the lab; the
 chart merges it with `crew.units` by id. Such a unit may also set
