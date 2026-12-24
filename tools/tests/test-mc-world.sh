@@ -196,6 +196,24 @@ for w in fwb seed; do
     grep -q 'needs --confirm' <<<"$out" || fail "the refusal must say what it needs: $out"
   done
 done
+for raw in "/ op Alice" "// op Alice" " / op Alice" $'/\top Alice' "/ allowlist add Alice" \
+    "/ whitelist add Alice" "execute as @a run / op Alice" 'op"Alice"' "op@a" "op,Alice" \
+    'execute as @a run"op" Alice' "minecraft:op Alice" '\op Alice' "'op' Alice" $'\vop Alice' \
+    $'\001op Alice' $'\xc2\xa0op Alice' $'\xe2\x80\x8bop Alice' "allowlist list add Alice" \
+    "execute as @a run minecraft:allowlist add Alice"; do
+  run -- --world fwb run "$raw"
+  [ "$rc" = 2 ] || fail "run $(printf %q "$raw") on fwb must be refused, got $rc: $out"
+  [ ! -s "$work/sent" ] || fail "run $(printf %q "$raw") on fwb sent: $(cat "$work/sent")"
+done
+for raw in "say run op me" "say we run allowlist checks" "whitelist list" "allowlist"; do
+  run -- --world fwb run "$raw"
+  [ "$(cat "$work/sent")" = "$raw" ] || fail "run $raw on fwb needs no flag: $rc $out"
+done
+run -- --world fwb say $'x\nop Alice'
+[ "$rc" = 2 ] || fail "say must not carry a second line, got $rc: $out"
+[ ! -s "$work/sent" ] || fail "say sent a second line: $(cat "$work/sent")"
+run MC_RELEASE=jdwillmsen-fwb-seed-prd,app=x -- --world lab run op Alice
+[ "$rc" = 2 ] || fail "an MC_RELEASE that is no test world's must need --confirm, got $rc: $out"
 run -- --world fwb run $'say hi\nop Alice'
 [ "$rc" = 2 ] || fail "a second line must not reach the console, got $rc: $out"
 [ ! -s "$work/sent" ] || fail "a second line must not reach the console, got $rc: $out"
