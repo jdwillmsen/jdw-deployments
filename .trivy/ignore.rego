@@ -16,15 +16,24 @@ default ignore := false
 
 # KSV-0125, untrusted registry. Trivy's own setting trusts by the first path
 # segment alone, which for ghcr.io would trust every account on it. These are
-# exact repositories instead.
+# exact repositories instead. Every image line in the finding has to match, so a
+# script that quotes a trusted image cannot vouch for the container's own.
 ignore if {
 	input.ID == "KSV-0125"
-	some line in input.CauseMetadata.Code.Lines
-	regex.match(`^\s*(-\s+)?image:\s*"?(ghcr\.io/jdwillmsen/[a-z0-9._-]+|itzg/minecraft-bedrock-server|alpine/k8s)[:@]`, line.Content)
+	images := [line.Content |
+		some line in input.CauseMetadata.Code.Lines
+		regex.match(`^\s*(-\s+)?image:`, line.Content)
+	]
+	count(images) > 0
+	every image in images {
+		regex.match(`^\s*(-\s+)?image:\s*"?(ghcr\.io/jdwillmsen/[a-z0-9._-]+|itzg/minecraft-bedrock-server|alpine/k8s)[:@]`, image)
+	}
 }
 
 # The crew units' share-owner init container runs as root with CHOWN alone, to
 # hand a new ReadWriteMany volume's root directory to the uid crew runs as.
+# Trivy cuts this finding off above the capabilities, so an added one is caught
+# by KSV-0106 below, which then stops matching.
 ignore if {
 	input.ID == "KSV-0022"
 	regex.match(`^Container 'share-owner' of Deployment 'crew-[0-9]+' `, input.Message)
