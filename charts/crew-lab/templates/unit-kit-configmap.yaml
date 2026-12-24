@@ -122,6 +122,7 @@ data:
       // The dropped kit is picked up over the following ticks.
       if (id === "kits:arrange") system.runTimeout(() => arrange(sourceEntity, message.trim()), 40);
       if (id === "kits:warrior") system.runTimeout(() => dress(sourceEntity, message.trim()), 40);
+      if (id === "kits:refit") refit(sourceEntity, message.trim());
       if (id === "kits:dog") adopt(sourceEntity, message.trim());
       if (id === "kits:cats" && sourceEntity.name === PETS_OWNER) keepCats(sourceEntity);
     });
@@ -238,6 +239,31 @@ data:
       arrange(player, owner);
     }
 
+    // What a kit carries unnamed. A refit takes these back first, or every one
+    // would leave another totem and another stack behind.
+    const KIT_SUPPLIES = new Set(["minecraft:arrow", "minecraft:golden_apple", "minecraft:golden_carrot", "minecraft:totem_of_undying"]);
+
+    // A squad warrior short of any piece gets its whole kit again, in place of
+    // what is left of the old one.
+    function refit(player, owner) {
+      if (!player.isValid) return;
+      const inv = player.getComponent("inventory").container;
+      const worn = player.getComponent("equippable");
+      const plain = (item) => item?.nameTag?.replace(/§./g, "").replace(/!!/g, "").trim();
+      const [tier, role] = owner.split(" ");
+      // Another role's chestplate on its back is a kit a run handed out.
+      const chest = plain(worn.getEquipment(EquipmentSlot.Chest));
+      if (chest?.startsWith(`${tier} `) && !chest.startsWith(`${owner} `)) return;
+      const ofKit = (item) => !!item && (KIT_SUPPLIES.has(item.typeId) || !!plain(item)?.startsWith(`${tier} `));
+      for (let i = 0; i < inv.size; i++) {
+        if (ofKit(inv.getItem(i))) inv.setItem(i);
+      }
+      for (const slot of [...Object.values(WORN), EquipmentSlot.Offhand]) {
+        if (ofKit(worn.getEquipment(slot))) worn.setEquipment(slot);
+      }
+      player.runCommand(`function kits/${role.toLowerCase()}/t5`);
+    }
+
     function arrange(player, owner) {
       if (!player.isValid) return;
       const inv = player.getComponent("inventory").container;
@@ -319,23 +345,33 @@ data:
     of what the yard roles get: no plot tp, no work tools, no bread. Each
     hand-out starts a cooldown (kitwait, one step per 2 s tick) that covers
     the kit's pickup and the script that wears it about 2 s later, so a slow
-    pickup never produces a second kit and a full inventory cannot loop. The
-    kit is handed over whole only when there is no netherite chestplate worn
-    or carried (a join, a death, a restart). A chestplate that is carried but
-    not worn, as after a death inside that window, gets the wearing step
-    again instead of another kit; that step first removes pieces of another
-    role's kit, picked up when the squad stood together, which it could never
-    wear and which would otherwise stop its own kit being handed out. The kits carry fewer golden apples than the
+    pickup never produces a second kit and a full inventory cannot loop. A
+    warrior with any piece of its kit neither worn nor carried (a join, a
+    death, a loss) has what is left taken back and the whole kit loaded again,
+    so nothing piles up; one carried but not worn gets the wearing step alone,
+    which also drops pieces of another role's kit picked up when the squad
+    stood together. A warrior wearing another role's chestplate was handed that
+    kit by a run and is left alone. The kits carry fewer golden apples than the
     plain kit did, so they are topped up outside the cooldown, by give because
     the kit's items own the hotbar. A top-up that did not land (a full
     inventory) starts the cooldown too, so it is retried every 16 s, not 2 s. */}}
-    {{- $worn := "{item=netherite_chestplate,location=slot.armor.chest,quantity=0}" }}
     scoreboard players add @a[name={{ $n }}] kitwait 0
     scoreboard players remove @a[name={{ $n }},scores={kitwait=1..}] kitwait 1
-    execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=0},{{ $worn }}]] at @s run function kits/{{ $kit }}/t5
-    execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=0},{{ $worn }}]] run scoreboard players set @s kitwait 8
-    execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=1..},{{ $worn }}]] run scriptevent kits:warrior Legendary {{ title $kit }}
-    execute as @a[name={{ $n }},scores={kitwait=..0},hasitem=[{item=netherite_chestplate,quantity=1..},{{ $worn }}]] run scoreboard players set @s kitwait 4
+    {{- /* A piece is worn, held or carried: both places are asked, so one in an
+    armour or off-hand slot never reads as lost. */}}
+    {{- $pieces := list (list "netherite_helmet" "slot.armor.head") (list "netherite_chestplate" "slot.armor.chest") (list "netherite_leggings" "slot.armor.legs") (list "netherite_boots" "slot.armor.feet") (list "netherite_sword" "slot.weapon.mainhand") }}
+    {{- if eq $kit "vanguard" }}{{ $pieces = append $pieces (list "shield" "slot.weapon.offhand") }}{{ end }}
+    {{- if eq $kit "ranger" }}{{ $pieces = concat $pieces (list (list "bow" "slot.weapon.mainhand") (list "arrow" "slot.weapon.offhand")) }}{{ end }}
+    {{- range $p := $pieces }}
+    {{- $lost := printf "scores={kitwait=..0},hasitem=[{item=%s,quantity=0},{item=%s,location=%s,quantity=0}]" (index $p 0) (index $p 0) (index $p 1) }}
+    execute as @a[name={{ $n }},{{ $lost }}] at @s run scriptevent kits:refit Legendary {{ title $kit }}
+    execute as @a[name={{ $n }},{{ $lost }}] run scoreboard players set @s kitwait 8
+    {{- end }}
+    {{- range $p := slice $pieces 0 4 }}
+    {{- $carried := printf "scores={kitwait=..0},hasitem=[{item=%s,quantity=1..},{item=%s,location=%s,quantity=0}]" (index $p 0) (index $p 0) (index $p 1) }}
+    execute as @a[name={{ $n }},{{ $carried }}] run scriptevent kits:warrior Legendary {{ title $kit }}
+    execute as @a[name={{ $n }},{{ $carried }}] run scoreboard players set @s kitwait 4
+    {{- end }}
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem={item=golden_apple,quantity=0}] run give @s golden_apple 16
     execute as @a[name={{ $n }},scores={kitwait=..0},hasitem={item=golden_apple,quantity=0}] run scoreboard players set @s kitwait 8
     {{- else if $lab }}
