@@ -532,7 +532,7 @@ crew:
   # the lab's, and takes `serverRepository` with its own `imageTag`.
   image:
     repository: ghcr.io/jdwillmsen/minecraft-crew-raknet
-    tag: "1.8.0"
+    tag: "1.12.0"
     serverRepository: ghcr.io/jdwillmsen/minecraft-crew
     pullPolicy: IfNotPresent
 
