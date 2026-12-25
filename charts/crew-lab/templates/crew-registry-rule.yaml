@@ -1,0 +1,38 @@
+{{- if and .Values.crew.enabled .Values.crew.control.enabled .Values.crew.control.metrics.enabled .Values.crew.control.registryAlert.enabled }}
+# crew-control keeps running on the last good unit list when a new one is
+# refused, and fails no removed unit's work until it has read its lifecycle
+# history. Both look healthy from outside, so only these rules say so.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crew-control-registry
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: crew-control-registry
+      rules:
+        - alert: JdwillmsenCrewControlRegistryInvalid
+          expr: crew_registry_valid{namespace="{{ .Release.Namespace }}"} == 0
+          for: {{ .Values.crew.control.registryAlert.for }}
+          labels:
+            severity: warning
+            namespace: {{ .Release.Namespace }}
+          annotations:
+            summary: crew-control is refusing the unit registry
+            description: >-
+              The declared unit list has been refused, wholly or for some units, for
+              {{ .Values.crew.control.registryAlert.for }}, so what runs is not what is declared.
+              Read the crew-control log for `registry_invalid`, which names the fault.
+        - alert: JdwillmsenCrewControlHistoryUnread
+          expr: crew_registry_history_read{namespace="{{ .Release.Namespace }}"} == 0
+          for: {{ .Values.crew.control.registryAlert.for }}
+          labels:
+            severity: warning
+            namespace: {{ .Release.Namespace }}
+          annotations:
+            summary: crew-control has not read its unit history
+            description: >-
+              The lifecycle history has been unread for {{ .Values.crew.control.registryAlert.for }},
+              so no unit is retired, no removed unit's work is failed and hellos are refused.
+              Read the crew-control log for `lifecycle_waiting`; the database is the likely cause.
+{{- end }}
