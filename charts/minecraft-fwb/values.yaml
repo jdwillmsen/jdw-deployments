@@ -2565,6 +2565,10 @@ map:
     # 1.59.2 lets map admins open a placed container and see what the last
     # save holds in it; the server refuses everyone else. It also asks again
     # who a viewer is when the first asking fails.
+    # HOLD: do not raise this by hand or by bot. Releases after 1.59.2 change the
+    # renderer build the map downloads. It moves with the owner's approval, once
+    # the old build has a verified private copy; then drop the rule in
+    # renovate.json too.
     tag: "1.59.2"
     pullPolicy: IfNotPresent
 
