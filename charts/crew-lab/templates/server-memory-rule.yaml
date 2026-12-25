@@ -1,0 +1,46 @@
+{{- if .Values.serverMemoryAlert.enabled }}
+{{- $pod := printf "%s-minecraft-bedrock-0" .Release.Name }}
+{{- $container := printf "%s-minecraft-bedrock" .Release.Name }}
+{{- $selector := printf "namespace=%q,pod=%q,container=%q" .Release.Namespace $pod $container }}
+# The server has buffered crew connections until it was killed for memory, and
+# with the daily restart off nothing else would notice it starting again.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crew-lab-server-memory
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: crew-lab-server-memory
+      rules:
+        - alert: JdwillmsenCrewLabServerMemoryHigh
+          # max, because a container can be scraped under more than one series.
+          expr: |
+            max by (namespace, pod, container) (container_memory_working_set_bytes{ {{- $selector -}} })
+              / max by (namespace, pod, container) (kube_pod_container_resource_limits{ {{- $selector -}},resource="memory"})
+              > {{ .Values.serverMemoryAlert.fraction }}
+          for: {{ .Values.serverMemoryAlert.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: Crew lab server memory is above {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}% of its limit
+            description: >-
+              The lab Bedrock server has used more than {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}%
+              of its memory limit for {{ .Values.serverMemoryAlert.for }}. Flat memory is what the trial without
+              a daily restart is proving: if it keeps climbing, set dailyRestart.enabled back to true.
+        - alert: JdwillmsenCrewLabServerRestarted
+          # The restart count catches a container killed and started again in
+          # place. A replaced pod starts at zero, so a rollout does not fire it.
+          expr: |
+            max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{ {{- $selector -}} }[{{ .Values.serverMemoryAlert.restartWindow }}])) > 0
+              or
+            max by (namespace, pod, container) (increase(container_oom_events_total{ {{- $selector -}} }[{{ .Values.serverMemoryAlert.restartWindow }}])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: Crew lab server container restarted or was OOM-killed
+            description: >-
+              The lab Bedrock server container restarted or ran out of memory in the last
+              {{ .Values.serverMemoryAlert.restartWindow }}. Read its last terminated reason: OOMKilled
+              ends the trial without a daily restart, so set dailyRestart.enabled back to true.
+{{- end }}
