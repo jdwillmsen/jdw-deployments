@@ -1017,6 +1017,14 @@ dailyRestart:
       memory: 128Mi
       cpu: 100m
 
+# Pages when the server's memory passes `fraction` of its limit, or its
+# container restarts or is OOM-killed.
+serverMemoryAlert:
+  enabled: true
+  fraction: 0.75
+  for: 10m
+  restartWindow: 30m
+
 # The way in for retail clients: signaling on TCP and gameplay on UDP.
 # LAN players dial the node address and signalingNodePort
 # (192.168.1.163:31137); remote players dial mc.jdwlabs.com:19133. The signaling nodePort differs from the server port
