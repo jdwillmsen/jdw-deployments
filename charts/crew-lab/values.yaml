@@ -347,6 +347,11 @@ crew:
   #
   # A unit may set `replicas: 0` to stop alone without losing its volume.
   #
+  # `kitGear: true` (off by default) gives a lab unit KIT_GEAR: a kit chest
+  # visit also wears armour it carries and takes a pickaxe and axe it lacks.
+  # It must stay off for warriors: the unit-kit pack's shed step clears unnamed
+  # armour and swords a warrior carries, including a piece waiting to be worn.
+  #
   # A unit with `idle` runs crew's idle mode, the stand-in for an FWB AFK bot
   # (crew docs/idle-mode.md): `facing` (yaw), `stow`, `seat` ("x,y,z" of a
   # cushion), `viewDistance` (an FWB bot's 12 when set), and `presence`
@@ -472,6 +477,7 @@ crew:
     - id: crew-22
       name: Vein
       role: builder
+      kitGear: true
       sharedVolume: true
     - id: crew-24
       name: Xeno

@@ -111,6 +111,8 @@ for uid, name in want.items():
     assert ref["name"] == "crew-tasks" and ref.get("optional") is True, (uid, ref)
     x, y, z = (int(v) for v in e["KIT_CHEST"]["value"].split(","))
     assert 1 <= int(e["KIT_FOOD"]["value"]) <= 64, (uid, e["KIT_FOOD"])
+    # Gear visits are off but for the one builder that opts in.
+    assert e.get("KIT_GEAR", {}).get("value") == ("true" if uid == "crew-22" else None), (uid, e.get("KIT_GEAR"))
 
 for svc in crew("Service"):
     assert svc["spec"]["selector"] == {"app": svc["metadata"]["name"]}
@@ -240,6 +242,13 @@ reps = {d["metadata"]["name"]: d["spec"]["replicas"]
         if d and d.get("kind") == "Deployment" and d["metadata"]["labels"].get("app.kubernetes.io/component") == "crew"}
 assert reps == {**{"crew-23": 1, "crew-27": 1}, **{k: (0 if k == "crew-02" else 1) for k in {"crew-01": "Agate", "crew-02": "Basalt", "crew-03": "Cobble", "crew-04": "Dusty", "crew-05": "Ember", "crew-06": "Flint", "crew-07": "Gravel", "crew-08": "Hazel", "crew-09": "Ingot", "crew-10": "Jasper", "crew-11": "Kettle", "crew-12": "Loam", "crew-13": "Marble", "crew-14": "Nugget", "crew-15": "Onyx", "crew-16": "Pebble", "crew-17": "Quartz", "crew-18": "Rusty", "crew-19": "Slate", "crew-20": "Tinder", "crew-21": "Umber", "crew-22": "Vein", "crew-24": "Xeno", "crew-25": "Yarrow", "crew-26": "Zinc"}}}, reps
 PY
+
+# The pack sheds armour a warrior carries, so a gear visit could not wear it.
+if helm template crew-lab "$chart" --namespace jdwillmsen-prd -f "$chart/values.yaml" \
+    --set crew.units[17].kitGear=true > "$work/bad.yaml" 2> "$work/bad.err"; then
+  fail "a warrior with kitGear rendered"
+fi
+grep -q "a warrior takes no kitGear" "$work/bad.err" || fail "a warrior's kitGear failed without saying so: $(cat "$work/bad.err")"
 
 # A unit on another server has to name its image, and a lab unit's home has one
 # key: the other would set HOME_POS a second time.
