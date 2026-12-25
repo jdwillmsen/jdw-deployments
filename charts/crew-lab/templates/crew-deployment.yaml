@@ -95,6 +95,10 @@ spec:
             - name: MC_VIEW_DISTANCE
               {{- /* An idle unit holds what an FWB AFK bot holds. */}}
               value: {{ if and (hasKey $unit "idle") (default dict $unit.idle).viewDistance }}{{ (default dict $unit.idle).viewDistance | quote }}{{ else }}{{ $.Values.crew.viewDistance | quote }}{{ end }}
+            {{- with $.Values.crew.goMemLimit }}
+            - name: GOMEMLIMIT
+              value: {{ . | quote }}
+            {{- end }}
             - name: STATUS_ADDR
               value: "0.0.0.0:{{ $.Values.crew.statusPort }}"
             - name: CAMERA_ENABLED

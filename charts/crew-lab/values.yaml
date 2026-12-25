@@ -618,27 +618,30 @@ crew:
     startupFailureThreshold: 60
 
   # Per unit. Steady state is a single UDP session and a small HTTP server
-  # (2-4m CPU idle, 176-257Mi measured on 2026-10-20 with the camera on). The
-  # memory limit leaves a third over the peak for building the atlas from the
-  # extracted pack and for camera viewers' sub-chunk replay. Both limits count
-  # against the namespace quota, and the 25 lab units together are what
+  # (2-4m CPU idle). Units peaked at 221-327Mi over two hours on 2026-12-25
+  # with the camera on, and a walk home round a long wall holds about 50Mi more
+  # for its one long search (two on a trip that needs a second). Both limits
+  # count against the namespace quota, and the 26 crew units together are what
   # decides what is left for the CronJobs. With the whole namespace counted
-  # (2026-11-07, quota 12 cores / 26Gi limits, 6 cores / 12Gi requests), and the
-  # three lab-bravo warriors included:
-  #   limits.cpu      10700m of 12000m, so 1300m remain for the jobs. At 04:00
-  #                   the backup, volume-recovery and the watchdog want 1600m, so
-  #                   one waits for the others and its Job controller retries it
-  #   limits.memory   25216Mi of 26624Mi, so 1408Mi remain for the jobs
-  #   requests.cpu    3810m of 6000m
-  #   requests.memory 10384Mi of 12288Mi
+  # (2026-12-25, quota 16 cores / 32Gi limits, 6 cores / 12Gi requests):
+  #   limits.cpu      10200m of 16000m
+  #   limits.memory   25184Mi of 32768Mi before the units went from 384Mi to
+  #                   512Mi, 28512Mi with it, so 4256Mi remain for the jobs
+  #   requests.cpu    3590m of 6000m
+  #   requests.memory 10280Mi of 12288Mi
   # Raise the quota before raising any of these.
   resources:
     requests:
       memory: 128Mi
       cpu: 20m
     limits:
-      memory: 384Mi
+      memory: 512Mi
       cpu: 50m
+
+  # The units' Go runtime collects harder as its heap nears this, short of the
+  # limit above, instead of letting the kernel kill the pod first. It is a soft
+  # target for Go's own memory, which is why it leaves 72Mi under the limit.
+  goMemLimit: 440MiB
 
   # Where the units work (JDW-128): a grid of 32x32-block plots on the flat
   # square, east of the test grounds, one per unit number (crew-01 is the
