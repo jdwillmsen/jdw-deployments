@@ -519,6 +519,12 @@ data:
     {{- end }}
     {{- end }}
     {{- if eq $unit.role "miner" }}
+    {{- /* A hard miner makes its own pickaxes and gathers no wood, so the logs
+    for sticks and a table go in the last slot of its deposit chest, which its
+    deposits and the clearing above never reach. */}}
+    {{- if $unit.hard }}
+    replaceitem block {{ add $x 3 }} 64 {{ add $z 4 }} slot.container 26 oak_log 8
+    {{- end }}
     {{- range $r := until 6 }}
     execute unless entity @a[name={{ $unit.name | quote }},x={{ add $x 10 }},y=64,z={{ add $z 2 $r }},dx=7,dy=2,dz=2] run fill {{ add $x 10 }} 64 {{ add $z 3 $r }} {{ add $x 17 }} 66 {{ add $z 3 $r }} stone keep
     {{- end }}

@@ -161,6 +161,12 @@ spec:
             - name: WORK_PLAN
               value: {{ include "crew.workPlan" (dict "unit" $unit "yards" $.Values.crew.yards) | quote }}
             {{- end }}
+            {{- if $unit.hard }}
+            {{- /* Nothing tops a hard unit up in the yard, so it replaces its
+            own worn tool. A crew release without the setting ignores it. */}}
+            - name: TOOL_UPKEEP
+              value: "true"
+            {{- end }}
             {{- with $unit.role }}
             {{- /* Picks the unit's outfit; a warrior's follows CREW_ROLE. */}}
             - name: CREW_UNIT_ROLE
