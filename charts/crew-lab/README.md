@@ -493,6 +493,9 @@ takes effect about a minute or two after the sync, with no restart.
 - Before rolling crew-control back to 1.59.0 or older, put `CREW_UNITS` back in
   the chart. 1.54.0 and older read no other roster; 1.55.0 to 1.59.0 read the
   file but have not run on the lab without `CREW_UNITS`.
+- While a unit is stopped, rolling back to any release that does not know
+  `stopped`, 1.60.2 included, leaves crew-control unable to start. Unstop the
+  units or restore `CREW_UNITS` first.
 ## Jobs and places
 
 The console's Jobs panel (press `Shift+J`) queues multi-step jobs that crew-control
