@@ -21,7 +21,7 @@ fi
 
 render -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" > "$work/prd.yaml"
 
-python3 - "$work/prd.yaml" <<'PY' || fail "the lab rebuild is not rendered as expected"
+python3 - "$work/prd.yaml" "$chart/values.yaml" <<'PY' || fail "the lab rebuild is not rendered as expected"
 import sys, yaml
 
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
@@ -52,9 +52,13 @@ crew = [d for d in docs if d.get("kind") == "Deployment"
         and d["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "crew"]
 (init,) = pod["initContainers"]
 (main,) = pod["containers"]
-# The job runs the units' own release, so the plans match what they run.
-assert {init["image"]} == {d["spec"]["template"]["spec"]["containers"][0]["image"]
-                           for d in crew if d["metadata"]["name"] != "crew-23"}, init["image"]
+# The job runs the units' own release, so the plans match what they run, unless
+# labRebuild.imageTag names another for the job alone.
+(units,) = {d["spec"]["template"]["spec"]["containers"][0]["image"]
+            for d in crew if d["metadata"]["name"] != "crew-23"}
+override = yaml.safe_load(open(sys.argv[2]))["labRebuild"].get("imageTag")
+want = f"{units.rsplit(':', 1)[0]}:{override}" if override else units
+assert init["image"] == want, init["image"]
 assert init["command"][:3] == ["/labcourses", "-o", "/work"] and init["command"][3:] == ["grounds", "courses", "trees", "works"], init["command"]
 
 env = {e["name"]: e["value"] for e in main["env"]}
