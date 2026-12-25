@@ -129,7 +129,7 @@ spec:
             {{- end }}
             {{- $idle := hasKey $unit "idle" }}
             {{- if $idle }}
-            {{- range list "role" "squad" "workPlan" "survival" "server" }}
+            {{- range list "role" "squad" "workPlan" "survival" "server" "kitGear" }}
             {{- if hasKey $unit . }}
             {{- fail (printf "unit %s: an idle unit takes no %s; crew refuses worker settings in idle mode, and the unit-kit pack would tp and equip it" $unit.id .) }}
             {{- end }}
@@ -209,6 +209,13 @@ spec:
               value: {{ .chest | quote }}
             - name: KIT_FOOD
               value: {{ .food | quote }}
+            {{- if $unit.kitGear }}
+            {{- if eq (default "" $unit.role) "warrior" }}
+            {{- fail (printf "unit %s: a warrior takes no kitGear; the unit-kit pack's shed step clears the armour it is waiting to wear" $unit.id) }}
+            {{- end }}
+            - name: KIT_GEAR
+              value: "true"
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- with $unit.survival }}

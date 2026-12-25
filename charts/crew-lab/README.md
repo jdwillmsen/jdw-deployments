@@ -181,7 +181,8 @@ chart merges it with `crew.units` by id. Such a unit may also set
 `imageTag` (its own crew version) and `survival` (`kitChest` as `x,y,z`,
 `kitFood`, `kitReach`, `recoverDrops`), which become `KIT_CHEST`/`KIT_GEAR`/
 `KIT_FOOD`/`KIT_REACH`/`RECOVER_DROPS`. Do not set `survival` on a lab unit: it
-already gets the lab's kit chest.
+already gets the lab's kit chest. A lab unit that is not a warrior may set
+`kitGear: true` for `KIT_GEAR` at that chest (only `crew-22` does).
 
 ### Warrior training switch
 
