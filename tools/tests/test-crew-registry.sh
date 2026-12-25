@@ -36,8 +36,6 @@ env = {e["name"]: e.get("value") for e in c["env"]}
 (world,) = reg["worlds"]
 assert set(world) == {"id", "name", "kind", "server", "level", "world_db", "kit_rev",
                       "places", "return_place", "visibility", "operators"}, set(world)
-# crew-control puts a unit from CREW_UNITS in this world, so the fallback and
-# the file must agree.
 assert world["id"] == "crew-lab" and world["kind"] == "lab" and world["level"] == "crew-lab", world
 assert world["server"] == {"host": "crew-lab-minecraft-bedrock.jdwillmsen-prd.svc.cluster.local", "port": 31136}, world["server"]
 assert world["world_db"] == env["CREW_WORLD_DB"], world["world_db"]
@@ -50,6 +48,7 @@ rev = next(e["value"] for ic in values["minecraft-bedrock"]["initContainers"]
            for e in ic.get("env", []) if e["name"] == "UNIT_KIT_REV")
 assert world["kit_rev"] == rev, (world["kit_rev"], rev)
 
+stopped = set(sys.argv[3].split(",")) - {""}
 declared = {u["id"]: u for u in values["crew"]["units"]}
 units = {u["id"]: u for u in reg["units"]}
 assert len(units) == len(reg["units"])
@@ -60,12 +59,13 @@ for uid, u in units.items():
     for src, dst in (("role", "role"), ("squad", "squad"), ("squadRole", "squad_role")):
         if src in d:
             want[dst] = d[src]
+    if uid in stopped:
+        want["stopped"] = True
     assert u == want, (u, want)
 
-# The fallback is still rendered, for running units only.
-stopped = set(sys.argv[3].split(",")) - {""}
-assert [u["id"] for u in json.loads(env["CREW_UNITS"])] == sorted(set(declared) - stopped)
-
+# The registry file is the only roster.
+assert "CREW_UNITS" not in env
+assert ctl["spec"]["replicas"] == 1
 assert env["CREW_REGISTRY_FILE"] == "/registry/registry.yaml"
 vol = next(v for v in pod["volumes"] if v["name"] == "registry")
 assert vol["configMap"] == {"name": "crew-registry"}, vol
@@ -85,9 +85,18 @@ check() { python3 "$work/check.py" "$1" "$chart/values.yaml" "${2:-}"; }
 render > "$work/prd.yaml"
 check "$work/prd.yaml" || fail "the registry is not rendered as expected"
 
-# A stopped unit stays declared: leaving the file would retire it.
+# A stopped unit stays declared, marked: leaving the file would retire it.
 render --set 'crew.units[1].replicas=0' > "$work/stopped.yaml"
 check "$work/stopped.yaml" crew-02 || fail "a stopped unit left the registry"
+
+# Stopping one unit changes the file, not crew-control's pod.
+python3 - "$work/prd.yaml" "$work/stopped.yaml" <<'PY' || fail "stopping a unit rolls crew-control"
+import sys, yaml
+def spec(path):
+    return next(d for d in yaml.safe_load_all(open(path))
+                if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "crew-control")["spec"]
+assert spec(sys.argv[1]) == spec(sys.argv[2])
+PY
 
 # A change to the file alone must not change crew-control's pod.
 render --set 'crew.units[0].role=chopper' --set crew.world.visibility=operators > "$work/edit.yaml"

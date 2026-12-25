@@ -29,7 +29,6 @@ CAP = 26
 
 cm = next(d for d in yaml.safe_load_all(open(sys.argv[1]))
           if d and d["kind"] == "ConfigMap" and d["metadata"]["name"] == "crew-registry")
-# The registry rather than CREW_UNITS, which leaves stopped units out.
 units = yaml.safe_load(cm["data"]["registry.yaml"])["units"]
 assert units, "the rendered registry is empty, so nothing was checked"
 assert len(units) <= CAP, (

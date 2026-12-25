@@ -1,11 +1,7 @@
 {{- if and .Values.crew.enabled .Values.crew.control.enabled }}
-{{- $units := list }}
+{{- $running := false }}
 {{- range include "crew.units" $ | fromYamlArray }}
-{{- /* Stopped units are left out so the console does not list cameras that cannot answer. */}}
-{{- $reps := ternary .replicas $.Values.crew.replicas (hasKey . "replicas") }}
-{{- if ne (int $reps) 0 }}
-{{- $units = append $units (dict "id" .id "name" .name "url" (printf "http://%s:%v" .id $.Values.crew.statusPort)) }}
-{{- end }}
+{{- if ne (int (ternary .replicas $.Values.crew.replicas (hasKey . "replicas"))) 0 }}{{ $running = true }}{{ end }}
 {{- end }}
 apiVersion: apps/v1
 kind: Deployment
@@ -16,9 +12,8 @@ metadata:
     app: crew-control
     app.kubernetes.io/component: crew-control
 spec:
-  # Zero when every unit is stopped: crew-control refuses an empty roster and
-  # would crash-loop, so it stops with them.
-  replicas: {{ if $units }}1{{ else }}0{{ end }}
+  # Stopped along with the fleet: with no unit running there is nothing to drive.
+  replicas: {{ if $running }}1{{ else }}0{{ end }}
   revisionHistoryLimit: 0
   # Recreate: the data volume is ReadWriteOnce, so a rolling update would start
   # the new pod while the old one still holds it. The two would also race on
@@ -65,12 +60,8 @@ spec:
             - name: PROMETHEUS_URL
               value: {{ . | quote }}
             {{- end }}
-            # Wins over CREW_UNITS, which stands in only when the file is
-            # refused at start.
             - name: CREW_REGISTRY_FILE
               value: /registry/registry.yaml
-            - name: CREW_UNITS
-              value: {{ $units | toJson | quote }}
             - name: LISTEN_ADDR
               value: "0.0.0.0:{{ .Values.crew.control.port }}"
             - name: LOG_LEVEL

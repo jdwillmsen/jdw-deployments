@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders the crew-lab chart and checks crew-control, the public console. Its
-# unit list is rendered from crew.units, so a unit that is stopped must drop
-# out of it, and its CPU limit counts against the same namespace quota the
+# roster is the registry file rendered from crew.units, so a unit that is stopped
+# must be marked in it, and its CPU limit counts against the same namespace quota the
 # backup CronJobs need headroom in.
 set -euo pipefail
 
@@ -24,12 +24,14 @@ docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 dep = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "crew-control")
 c = dep["spec"]["template"]["spec"]["containers"][0]
 env = {e["name"]: e["value"] for e in c["env"] if "value" in e}
-units = json.loads(env["CREW_UNITS"])
+cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "crew-registry")
+assert "CREW_UNITS" not in env
+units = [u for u in yaml.safe_load(cm["data"]["registry.yaml"])["units"] if not u.get("stopped")]
 want = json.loads(sys.argv[2])
 assert [u["id"] for u in units] == want, [u["id"] for u in units]
 for u in units:
     assert u["url"] == "http://%s:8080" % u["id"], u
-    assert set(u) == {"id", "name", "url"}, u
+    assert set(u) <= {"id", "name", "world", "url", "player", "role", "squad", "squad_role"}, u
 if len(sys.argv) > 3:
     sys.exit(0)
 
@@ -125,7 +127,7 @@ python3 -c "$check" "$work/rendered.yaml" '["crew-01","crew-02","crew-03","crew-
 
 render --set 'crew.units[1].replicas=0' > "$work/scaled.yaml"
 python3 -c "$check" "$work/scaled.yaml" '["crew-01","crew-03","crew-04","crew-05","crew-06","crew-07","crew-08","crew-09","crew-10","crew-11","crew-12","crew-13","crew-14","crew-15","crew-16","crew-17","crew-18","crew-19","crew-20","crew-21","crew-22","crew-23","crew-24","crew-25","crew-26","crew-27"]' skip \
-  || fail "a stopped unit is still listed by crew-control"
+  || fail "a stopped unit still reads as running"
 
 stop_all=()
 for i in $(seq 0 25); do stop_all+=(--set "crew.units[$i].replicas=0"); done
