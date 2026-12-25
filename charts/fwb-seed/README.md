@@ -1,7 +1,7 @@
 # fwb-seed
 
 A separate, minimal NetherNet Bedrock server whose world is generated from the
-same seed as FWB (`3021625704163385757`). A fresh world: none of FWB's builds,
+same seed as FWB. A fresh world: none of FWB's builds,
 only its terrain. Same difficulty (hard), survival, no cheats, version 1.26.60.6.
 
 | | |
@@ -19,3 +19,20 @@ Public route (R3, by hand): add TCP 19135 and UDP 19200-19219 to the VM's
 `docs/minecraft-nethernet-public-route.md`.
 
 No backups, by decision. This chart installs no packs.
+
+## Private world settings
+
+This repo is public, so the seed is not in it. It is property `level_seed` of the
+`kv/minecraft-fwb-seed` document in Vault. `templates/world-settings-externalsecret.yaml`
+copies it into the `fwb-seed-world-settings` Secret, and the kubelet expands it
+into the server's `LEVEL_SEED`. It is FWB's seed too: never write it into a file,
+PR, ticket or log.
+
+Write or change it from your own terminal, never through an agent's shell, and
+pass it on stdin (`level_seed=-`) so it is not on the command line. The server
+reads it only when it creates a world, so an existing volume keeps the seed in
+its `level.dat`.
+
+Without the Secret the pod does not start. Check it before unpausing:
+`kubectl -n jdwillmsen-prd get externalsecret fwb-seed-world-settings` must read
+`SecretSynced`.

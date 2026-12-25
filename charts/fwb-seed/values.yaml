@@ -39,10 +39,11 @@ minecraft-bedrock:
     # Same pin as FWB: LATEST runs ahead of the public client. No version-check
     # CronJob here, since with a pin it would restart the server every hour.
     version: "1.26.60.6"
-    # Copied from FWB's level.dat. The seed only applies when the world is
-    # first created; changing it later does nothing until the PVC is deleted.
-    # The same seed gives the same terrain only on the same game version.
-    levelSeed: "3021625704163385757"
+    # Private, so not written here: the kubelet fills this in from the Secret in
+    # envFrom below. It only applies when the world is first created; changing
+    # it later does nothing until the PVC is deleted. The same seed gives the
+    # same terrain only on the same game version.
+    levelSeed: "$(FWB_SEED_LEVEL_SEED)"
     levelType: DEFAULT
     levelName: FWB-seed
     serverName: "FWB Seed Twin"
@@ -66,6 +67,10 @@ minecraft-bedrock:
     nodePort: 31300
 
     enableLanVisibility: true
+
+  envFrom:
+    - secretRef:
+        name: fwb-seed-world-settings
 
   extraEnv:
     ALLOW_LIST: "false"
@@ -99,6 +104,10 @@ minecraft-bedrock:
       Size: 5Gi
       accessModes:
         - ReadWriteOnce
+
+# Must match the secretRef under minecraft-bedrock.envFrom.
+worldSettings:
+  secretName: fwb-seed-world-settings
 
 netherNet:
   enabled: true
