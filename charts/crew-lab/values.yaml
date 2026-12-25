@@ -1000,8 +1000,12 @@ versionCheck:
 # about 34 to 53 hours at the crew's traffic, and the server then buffers until
 # it is killed for memory. A daily restart ends every connection well before
 # that. Remove it when the library handles the wrap.
+# Off while a client that handles the wrap is on trial: with the restart on, no
+# connection lives long enough to prove it. Server memory staying flat for at
+# least 48 hours, past the 42nd in particular, ends the trial and this job can
+# be removed; memory climbing again means turning it back on.
 dailyRestart:
-  enabled: true
+  enabled: false
   # UTC, ahead of the 08:15 rebuild. Players online are fine (the lab is
   # disposable) and get a notice; the units reconnect on their own.
   schedule: "45 7 * * *"
