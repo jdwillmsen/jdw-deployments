@@ -478,17 +478,20 @@ takes effect about a minute or two after the sync, with no restart.
 
 - A file with any fault is refused whole and the last good one kept.
   crew-control logs `registry_invalid` and `crew_registry_valid` reads 0.
-- A unit with `replicas: 0` stays listed. The registry has no stopped state, so
-  the console shows it as unreachable, and it is not marked as stopped. It still
-  counts toward crew-control's cap of 26 units.
+- A unit with `replicas: 0` stays listed with `stopped: true`. crew-control
+  shows it as stopped, does not poll it, raises no alert for it and leaves it out
+  of the units-offline share. It still counts toward the cap of 26 units. This
+  needs a crew-control release that knows `stopped`: an older one refuses the
+  whole file while any unit is stopped.
 - A unit taken out of the file fails its unfinished work.
 - A unit taken out of the file is retired after about 60 s. Declaring the same id and name again within 24 h undoes it; after that, or under another name, the unit is left out and `registry_invalid` says so. Give a replacement a new id and name. A rollback more than 24 h later does not bring a dropped unit back.
-- `CREW_UNITS` is still rendered for one release, without stopped units, and is
-  used only if the file is refused at start. While it is rendered, adding,
-  removing, renaming or stopping a unit changes crew-control's pod and restarts
-  it. Changes to `places`, `operators` or the level do too.
-- A unit on another server is listed in the lab's world, as `CREW_UNITS` has it.
-
+- `CREW_UNITS` is no longer rendered, so the file is the only roster: if it is
+  refused when crew-control starts, crew-control does not start. Adding, removing
+  or stopping a unit does not restart it. Changes to `places`, `operators` or
+  the level still do, as does stopping or starting the last running unit.
+- Before rolling crew-control back to 1.59.0 or older, put `CREW_UNITS` back in
+  the chart. 1.54.0 and older read no other roster; 1.55.0 to 1.59.0 read the
+  file but have not run on the lab without `CREW_UNITS`.
 ## Jobs and places
 
 The console's Jobs panel (press `Shift+J`) queues multi-step jobs that crew-control
