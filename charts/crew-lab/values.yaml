@@ -508,8 +508,6 @@ crew:
     - id: crew-27
       name: Amber
       sharedVolume: true
-      # Stopped for a short check that crew-control reads this without restarting.
-      replicas: 0
       camera: false
       idle:
         facing: 90

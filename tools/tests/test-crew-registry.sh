@@ -83,11 +83,11 @@ PY
 check() { python3 "$work/check.py" "$1" "$chart/values.yaml" "${2:-}"; }
 
 render > "$work/prd.yaml"
-check "$work/prd.yaml" crew-27 || fail "the registry is not rendered as expected"
+check "$work/prd.yaml" || fail "the registry is not rendered as expected"
 
 # A stopped unit stays declared, marked: leaving the file would retire it.
 render --set 'crew.units[1].replicas=0' > "$work/stopped.yaml"
-check "$work/stopped.yaml" crew-02,crew-27 || fail "a stopped unit left the registry"
+check "$work/stopped.yaml" crew-02 || fail "a stopped unit left the registry"
 
 # Stopping one unit changes the file, not crew-control's pod.
 python3 - "$work/prd.yaml" "$work/stopped.yaml" <<'PY' || fail "stopping a unit rolls crew-control"
