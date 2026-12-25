@@ -721,6 +721,12 @@ crew:
     pruneAlert:
       enabled: true
       for: 2h
+    # Pages when crew-control keeps refusing the unit registry, or cannot read
+    # its lifecycle history. Each gauge needs a crew-control image that exports
+    # it; until then that rule cannot fire.
+    registryAlert:
+      enabled: true
+      for: 5m
     # Two people today. An id is fixed for life: it names the invite file, the
     # passkeys and the work each operator queues. Ids match
     # ^[a-z][a-z0-9-]{1,15}$. Rendered inline into the Deployment, never a
