@@ -1084,7 +1084,44 @@ tests:
               dimension: overworld
             exp_annotations:
               summary: "The Minecraft FWB map has stopped refreshing"
-              description: "The map has not finished rendering the overworld for more than 2h. It still serves the tiles it has, so the page looks fine and only its \"updated\" time gives it away. mcmap_snapshots_total by result says whether the bridge is refusing (busy), the copy is failing (failed), or the cycle is not running at all."
+              description: "The map has not finished rendering the overworld for more than 2h. It still serves the tiles it has, so the page looks fine and only its \"updated\" time gives it away. mcmap_snapshots_total by result says whether the bridge is refusing (busy), the copy is failing (failed), or the cycle is not running at all. ok there means the world is being copied and the drawing is failing: see mcmap_render_failures_total, and mcmap_renderer_pinned, which is 0 when the renderer could not be installed."
+
+  # Drawing with the pinned build, or a map that exports no such gauge.
+  - interval: 1m
+    input_series:
+      - series: 'mcmap_renderer_pinned{namespace="jdwillmsen-prd"}'
+        values: '1+0x60'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: JdwillmsenMinecraftMapRendererNotPinned
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="jdwillmsen-prd"}'
+        values: '1+0x60'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: JdwillmsenMinecraftMapRendererNotPinned
+        exp_alerts: []
+
+  # Standing in, or nothing installed: quiet while a pod is still settling.
+  - interval: 1m
+    input_series:
+      - series: 'mcmap_renderer_pinned{namespace="jdwillmsen-prd"}'
+        values: '0+0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: JdwillmsenMinecraftMapRendererNotPinned
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: JdwillmsenMinecraftMapRendererNotPinned
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: jdwillmsen-prd
+            exp_annotations:
+              summary: "The Minecraft FWB map is not drawing with its pinned renderer"
+              description: "The pinned renderer build could not be installed, usually because the download address now serves a newer one. With an earlier build on the volume the map still draws and its log says \"drawing with an earlier one\"; with none it draws nothing and the log says \"renderer unavailable\". The world is copied and retained either way. The log names the reason."
 
   # Never rendered at all: the gauge does not exist, the staleness rule has
   # nothing to subtract, and the absence rule is the only one that can speak.
