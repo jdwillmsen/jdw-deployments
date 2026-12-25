@@ -178,7 +178,7 @@ minecraft-bedrock:
       # players, so unitKitGate holds the sync until none are online.
       env:
         - name: UNIT_KIT_REV
-          value: "b5d07da8ebe6"
+          value: "c312a9b33bc3"
       command:
         - sh
         - -ec
@@ -335,7 +335,9 @@ crew:
   # keeps only what it carries and has to recover its own drops after a death
   # (the lab's keepInventory is off). Its plot tp and yard restocking stay, and
   # so does its work tool, given where the plot tp applies (on arrival at the
-  # hub), because a unit with no pickaxe or axe can complete nothing.
+  # hub), because a unit with no pickaxe or axe can complete nothing. In the
+  # yard it replaces a worn tool itself (TOOL_UPKEEP); a hard miner's deposit
+  # chest is restocked with logs for that.
   # A `mender` or `builder` is a lab-only unit that works in creative mode on
   # a task and never in a yard (README, "Menders and builders"). Like a
   # warrior it gets no plot tp, no yard restock and no work tools, and no
