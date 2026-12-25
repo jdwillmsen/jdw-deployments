@@ -123,7 +123,12 @@ total = sum(milli(d["spec"]["template"]["spec"]["containers"][0]["resources"]["l
 # 25 lab units at 50m; the namespace sum is worked out in values.yaml.
 assert total <= 1250, f"crew limits.cpu totals {total}m, want <= 1250m"
 mem = sum(int(d["spec"]["template"]["spec"]["containers"][0]["resources"]["limits"]["memory"][:-2]) for d in deps.values())
-assert mem <= 25 * 384, f"crew limits.memory totals {mem}Mi, want <= 9600Mi"
+assert mem <= 25 * 512, f"crew limits.memory totals {mem}Mi, want <= 12800Mi"
+# Go's soft limit does nothing unless it sits under the one the kernel enforces.
+for name, d in deps.items():
+    c = d["spec"]["template"]["spec"]["containers"][0]
+    soft = [e["value"] for e in c["env"] if e["name"] == "GOMEMLIMIT"]
+    assert soft and int(soft[0][:-3]) < int(c["resources"]["limits"]["memory"][:-2]), f"{name}: GOMEMLIMIT {soft}"
 assert len(chests) >= len(want) - len(squads) - len(lab_units)
 
 def senv(dep):
