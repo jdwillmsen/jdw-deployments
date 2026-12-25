@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs the daily-restart script as the chart renders it, against a fake kubectl.
+# The job is switched on here whatever the values say, so its script stays tested while off.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -9,7 +10,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 
 render() { helm template lab "$here/charts/crew-lab" -f "$here/charts/crew-lab/values.yaml" "$@"; }
 
-render | python3 -c "
+render --set dailyRestart.enabled=true | python3 -c "
 import sys, yaml
 for d in yaml.safe_load_all(sys.stdin):
     if d and d['kind'] == 'CronJob' and d['metadata']['name'] == 'lab-daily-restart':
