@@ -52,6 +52,7 @@ tests:
                 The declared unit list has been refused, wholly or for some units, for
                 5m, so what runs is not what is declared.
                 Read the crew-control log for `registry_invalid`, which names the fault.
+                Fix the registry file; it recovers without a restart. Remove at most 3 units at a time.
   # Back within the window: no page.
   - interval: 1m
     input_series:

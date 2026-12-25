@@ -23,6 +23,7 @@ spec:
               The declared unit list has been refused, wholly or for some units, for
               {{ .Values.crew.control.registryAlert.for }}, so what runs is not what is declared.
               Read the crew-control log for `registry_invalid`, which names the fault.
+              Fix the registry file; it recovers without a restart. Remove at most 3 units at a time.
         - alert: JdwillmsenCrewControlHistoryUnread
           expr: crew_registry_history_read{namespace="{{ .Release.Namespace }}"} == 0
           for: {{ .Values.crew.control.registryAlert.for }}
