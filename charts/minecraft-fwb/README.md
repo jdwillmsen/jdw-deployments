@@ -1195,7 +1195,7 @@ behaviour above and point here from their `values.yaml`.
 ## Unjoinable heartbeat
 
 The alerts above all leave from this cluster, over this uplink. The heartbeat
-(`templates/heartbeat.yaml`, off until `heartbeat.enabled`) is the one signal
+(`templates/heartbeat.yaml`, `heartbeat.enabled`) is the one signal
 that survives losing either: a pod pings a
 [Healthchecks.io](https://healthchecks.io/docs/) check while the join probe's
 reading is joinable and under 3 minutes old, at most 5 minutes apart, and the
