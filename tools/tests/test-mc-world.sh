@@ -49,7 +49,7 @@ run() {
     "${envs[@]}" bash "$mc" "$@" 2>&1)" || rc=$?
 }
 logs() { printf '%s\n' "$@" > "$work/console"; }
-: > "$work/console"
+logs "There are 0/10 players online:"
 
 # --- world selection --------------------------------------------------------
 run -- players

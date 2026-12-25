@@ -150,14 +150,25 @@ cmd_players() {
   count="$(grep -a -oE 'There are [0-9]+/[0-9]+ players online' <<<"$console" | tail -1 | grep -oE '^There are [0-9]+' | grep -oE '[0-9]+')"
   names="$(grep -a -A1 'players online' <<<"$console" | tail -1 | tr -d '\r')"
 
-  # An empty result is stated rather than printed as nothing, so a caller can
-  # tell "nobody online" apart from "the command did not work".
-  if [ "${count:-0}" = "0" ] || [ -z "$names" ] || [[ "$names" == *"players online"* ]]; then
+  # Zero only when the server said zero. A busy console can push the reply out
+  # of the window, and callers use this to decide whether a restart is safe.
+  if [ -z "$count" ]; then
+    echo "players: unknown"
+    echo "reason: the server's answer was not in its last 20s of log (the console may be busy)"
+    echo "hint: run $SELF --world $WORLD players again; do not read this as an empty server"
+    return 1
+  fi
+  if [ "$count" = "0" ]; then
     echo "players: 0"
     echo "online: none"
     return 0
   fi
-  echo "players: ${count:-unknown}"
+  echo "players: $count"
+  # Another log line can land between the count and the names.
+  if [ -z "$names" ] || [[ "$names" == *"players online"* ]] || [[ "$names" =~ ^\[[0-9]{4}- ]]; then
+    echo "online: unknown (the names were not in the log)"
+    return 0
+  fi
   echo "online:"
   echo "$names" | tr ',' '\n' | sed 's/^ *//;s/^/  - /'
 }

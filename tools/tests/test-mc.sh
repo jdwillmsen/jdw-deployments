@@ -104,6 +104,24 @@ out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" MC_NAMESPACE=test-ns \
 grep -q "online: none" <<<"$out" || fail "an empty player list must say so rather than print nothing"
 echo "  ok: empty player list is explicit"
 
+# Seen on 2026-12-25: a burst of fill commands buried the reply, and an empty
+# server was reported while 26 players were on.
+rc=0
+out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" MC_NAMESPACE=test-ns \
+       FAKE_LOGS="[2026-12-25 06:12:15:004 INFO] 1 blocks filled" bash "$mc" players)" || rc=$?
+[ "$rc" != 0 ] || fail "a missing reply must not exit 0"
+grep -q "players: unknown" <<<"$out" || fail "a missing reply must read as unknown: $out"
+! grep -q "online: none" <<<"$out" || fail "a missing reply must never read as an empty server: $out"
+echo "  ok: a missing reply is unknown, not zero"
+
+out="$(env PATH="$work/bin:$PATH" CAPTURE="$work/sent" MC_NAMESPACE=test-ns \
+       FAKE_LOGS="$(printf 'There are 3/10 players online:\n[2026-12-25 06:12:15:004 INFO] 1 blocks filled')" \
+       bash "$mc" players)"
+grep -q "players: 3" <<<"$out" || fail "the count must survive missing names: $out"
+grep -q "online: unknown" <<<"$out" || fail "missing names must read as unknown: $out"
+! grep -q "blocks filled" <<<"$out" || fail "a log line must not be listed as a player: $out"
+echo "  ok: missing names do not hide the count"
+
 # The Bedrock console log carries binary bytes. grep treats a stream with any
 # as binary and prints "binary file matches" instead of the matching lines, so
 # every parse built on it silently yields nothing -- observed live on
