@@ -45,22 +45,39 @@ exec sleep 60
 SHIM
 chmod +x "$work/bin/httpd"
 
+# The refresh loop first sleeps once it has published, or declined to, so this
+# marks a finished pass without guessing how long one takes. REFRESH_SECONDS is
+# not what it sleeps: the loop counts single seconds.
+cat > "$work/bin/sleep" <<'SHIM'
+#!/usr/bin/env bash
+[ "$1" = 1 ] && : > "$PASS_DONE"
+exec /bin/sleep "$@"
+SHIM
+chmod +x "$work/bin/sleep"
+export PASS_DONE="$work/pass-done"
+
+# Returns once the exporter has finished a pass or exited. The cap only ends a
+# hung run, so it is far longer than any pass.
+await_pass() { # pid
+  local i=0
+  while [ ! -f "$PASS_DONE" ] && kill -0 "$1" 2>/dev/null; do
+    [ "$i" -ge 1200 ] && fail "the exporter neither finished a pass nor exited"
+    /bin/sleep 0.05
+    i=$((i + 1))
+  done
+}
+
 # One pass is all any case needs: the loop writes before it first sleeps.
 run_exporter() {
-  local runner i=0
-  rm -f "$out/metrics.txt" "$out/.metrics.tmp"
+  local runner
+  rm -f "$out/metrics.txt" "$out/.metrics.tmp" "$PASS_DONE"
   env PATH="$work/bin:$PATH" \
       BACKUP_JOB="${BACKUP_JOB:-fwb-prd-backup}" \
       MAX_AGE_SECONDS="${MAX_AGE_SECONDS:-172800}" \
       REFRESH_SECONDS="${REFRESH_SECONDS-300}" PORT=9100 \
       bash "$work/exporter.sh" >"$work/last-stderr" 2>&1 &
   runner=$!
-  while [ "$i" -lt 60 ]; do
-    [ -f "$out/metrics.txt" ] && break
-    kill -0 "$runner" 2>/dev/null || break
-    sleep 0.05
-    i=$((i + 1))
-  done
+  await_pass "$runner"
   kill "$runner" 2>/dev/null || true
   pkill -f "$work/exporter.sh" 2>/dev/null || true
   wait "$runner" 2>/dev/null || true
@@ -163,12 +180,13 @@ await_exit() { # pid seconds -> returns 0 once the pid is gone
   done
 }
 start_exporter() {
-  rm -f "$out/metrics.txt" "$out/.metrics.tmp" "$state/metrics.txt" "$HTTPD_PID_FILE"
+  rm -f "$out/metrics.txt" "$out/.metrics.tmp" "$state/metrics.txt" "$HTTPD_PID_FILE" "$PASS_DONE"
   env PATH="$work/bin:$PATH" BACKUP_JOB=fwb-prd-backup MAX_AGE_SECONDS=172800 \
       REFRESH_SECONDS="${REFRESH_SECONDS:-300}" PORT=9100 bash "$work/exporter.sh" >"$work/last-stderr" 2>&1 &
   runner=$!
+  await_pass "$runner"
   local i=0
-  while { [ ! -f "$out/metrics.txt" ] || [ ! -s "$HTTPD_PID_FILE" ]; } && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+  while [ ! -s "$HTTPD_PID_FILE" ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done
   [ -f "$out/metrics.txt" ] || fail "watchdog: the exporter never published"
 }
 
