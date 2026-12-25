@@ -538,7 +538,7 @@ crew:
   # the lab's, and takes `serverRepository` with its own `imageTag`.
   image:
     repository: ghcr.io/jdwillmsen/minecraft-crew-raknet
-    tag: "1.14.1"
+    tag: "1.18.0"
     serverRepository: ghcr.io/jdwillmsen/minecraft-crew
     pullPolicy: IfNotPresent
 
@@ -700,7 +700,7 @@ crew:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew-control
-      tag: "1.60.2"
+      tag: "1.61.0"
       pullPolicy: IfNotPresent
     port: 8080
     logLevel: info
