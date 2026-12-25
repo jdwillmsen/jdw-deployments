@@ -55,6 +55,17 @@ for name, tool in (('Pebble', 'iron_pickaxe'), ('Quartz', 'iron_axe')):
     tp = next(i for i, l in enumerate(lines) if f'name="{name}",x=0' in l and ' run tp ' in l)
     assert grant < tp, name
 
+# Hard-mode units are handed no bread: it is stocked in their own first chest,
+# which they are told to fetch it from, and in no other unit's.
+bread = [l.strip() for l in restock.splitlines() if "bread" in l and "slot.container 25 " in l]
+env = {d["metadata"]["name"]: {e["name"]: e.get("value") for e in d["spec"]["template"]["spec"]["containers"][0]["env"]}
+       for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"].startswith("crew-")
+       and d["spec"]["template"]["spec"]["containers"][0]["name"] == "crew"}
+fetches = {k: v["FOOD_CHEST"] for k, v in env.items() if "FOOD_CHEST" in v}
+assert sorted(fetches) == ["crew-16", "crew-17"], fetches
+assert bread == [f"replaceitem block {c.replace(',', ' ')} slot.container 25 keep bread 16" for _, c in sorted(fetches.items())], (bread, fetches)
+assert not any("bread" in l and ('name="Pebble"' in l or 'name="Quartz"' in l) for l in equip.splitlines())
+
 # The squad trades the yard kit for a catalog kit, loaded afresh whenever any
 # piece of it is neither worn nor carried (join, death, loss), plus a top-up of
 # golden apples. A carried piece that is not worn only gets the wearing step. No
