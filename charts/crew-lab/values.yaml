@@ -539,7 +539,7 @@ crew:
   # the lab's, and takes `serverRepository` with its own `imageTag`.
   image:
     repository: ghcr.io/jdwillmsen/minecraft-crew-raknet
-    tag: "1.20.0"
+    tag: "1.22.1"
     serverRepository: ghcr.io/jdwillmsen/minecraft-crew
     pullPolicy: IfNotPresent
 
@@ -700,7 +700,7 @@ crew:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew-control
-      tag: "1.62.1"
+      tag: "1.62.2"
       pullPolicy: IfNotPresent
     port: 8080
     logLevel: info
@@ -943,11 +943,6 @@ labRebuild:
 
   # kubectl and bash for the feed; the same image as the main server's jobs.
   image: alpine/k8s:1.37.4
-
-  # Scripts for the job alone: the units' release fails on BusyBox `date`.
-  # The next lab version has the fix, so its bump of crew.image.tag removes
-  # this line.
-  imageTag: "1.20.2"
 
   # The namespace quota's memory limits have about 3Gi left, so these are small.
   resources:
