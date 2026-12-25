@@ -274,7 +274,7 @@ would have caught the data loss itself rather than its cause.
 | 4 | Correct the two invalidated safety comments in the chart | prevent | open |
 | 5 | Increase backup frequency to reduce the 24 h blast radius | mitigate | open |
 | 6 | Evaluate moving the world to Longhorn, already installed and replicated | prevent | open |
-| 7 | Restore job claims the server is "left scaled to 0 until a human decides" — ArgoCD `selfHeal: true` scales it back up regardless | prevent | open |
+| 7 | ~~Restore job claims the server is "left scaled to 0 until a human decides" — ArgoCD `selfHeal: true` scales it back up regardless~~ Wrong, checked 2026-12-25: the chart renders no replica count and ArgoCD does not own that field, so a server scaled to 0 stays at 0 until someone scales it up | prevent | not needed |
 | 8 | Restore job has no API-reachability retry; it died on a Cilium endpoint race on first attempt | mitigate | open |
 | 9 | Document the per-tenant Loki routing so logs are not presumed missing again | detect | open |
 
