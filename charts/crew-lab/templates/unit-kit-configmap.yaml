@@ -524,6 +524,13 @@ data:
     {{- end }}
     {{- end }}
     {{- end }}
+    {{- /* A hard unit is given no bread, so it goes in a slot of its first
+    chest that deposits and the clearing above never reach, for it to fetch.
+    `keep` refills the slot only once it is empty, so a rewrite never spoils
+    a withdrawal under way. */}}
+    {{- if $unit.hard }}
+    replaceitem block {{ add $x 3 }} 64 {{ add $z 4 }} slot.container 25 keep bread 16
+    {{- end }}
     {{- if eq $unit.role "miner" }}
     {{- /* A hard miner makes its own pickaxes and gathers no wood, so the logs
     for sticks and a table go in the last slot of its deposit chest, which its

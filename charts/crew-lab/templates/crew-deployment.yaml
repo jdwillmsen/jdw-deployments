@@ -170,6 +170,14 @@ spec:
             own worn tool. A crew release without the setting ignores it. */}}
             - name: TOOL_UPKEEP
               value: "true"
+            {{- /* Nothing hands a hard unit bread either, so it fetches it from
+            the first chest of its own yard. A crew release without the
+            setting ignores it. */}}
+            {{- if and (include "crew.onLab" $unit) (has $unit.role (list "miner" "chopper" "hauler" "shaft")) }}
+            {{- $p := include "crew.plot" (dict "id" $unit.id "yards" $.Values.crew.yards) | fromJson }}
+            - name: FOOD_CHEST
+              value: "{{ add (int64 $p.x) 3 }},64,{{ add (int64 $p.z) 4 }}"
+            {{- end }}
             {{- end }}
             {{- with $unit.role }}
             {{- /* Picks the unit's outfit; a warrior's follows CREW_ROLE. */}}
