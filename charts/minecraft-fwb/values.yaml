@@ -2522,7 +2522,11 @@ map:
     # and nearly broken gear, keeps the admins when the bridge answers with no
     # list, and refuses a sixth passkey before the device makes one. The
     # map's own renderer, new in 1.56.0, stays off: RENDERER is not set.
-    tag: "1.57.0"
+    #
+    # 1.59.2 lets map admins open a placed container and see what the last
+    # save holds in it; the server refuses everyone else. It also asks again
+    # who a viewer is when the first asking fails.
+    tag: "1.59.2"
     pullPolicy: IfNotPresent
 
   # What the route publishes: the page, the login, and the map API and tiles
