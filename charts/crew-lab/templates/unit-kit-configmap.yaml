@@ -240,7 +240,7 @@ data:
       arrange(player, owner);
     }
 
-    // The names the kit catalog gives its gear. Nothing else is ever cleared.
+    // The names the kit catalog gives its gear.
     const KIT_GEAR = /^(Common|Uncommon|Rare|Epic|Legendary|Mythic) (Vanguard|Duelist|Berserker|Ranger|Arbalist|Skybreaker|Lancer|Tidecaller|Scout|Miner|Homesteader|Nether Raider) /;
     const EQUIPPED = [...Object.values(WORN), EquipmentSlot.Offhand];
     const plain = (item) => item?.nameTag?.replace(/§./g, "").replace(/!!/g, "").trim();
@@ -282,8 +282,13 @@ data:
       }
     }
 
+    // What arena mobs are handed outside the catalog and drop when killed: no
+    // name or lore tells it apart, and no kit a warrior owns is made of it.
+    const MOB_DROP = /^minecraft:((leather|chainmail|iron|golden|diamond)_(helmet|chestplate|leggings|boots)|(stone|iron|diamond)_sword)$/;
+
     // A warrior already in its own kit drops the other kits' gear and second
-    // copies of its own, picked up where another warrior fell or was kitted.
+    // copies of its own, picked up where another warrior fell or was kitted,
+    // and carries no unnamed gear picked up from mobs.
     function shed(player, owner) {
       if (!player.isValid) return;
       const inv = player.getComponent("inventory").container;
@@ -303,7 +308,8 @@ data:
         if (worn.getEquipment(slot) && !keep(worn.getEquipment(slot))) worn.setEquipment(slot);
       }
       for (let i = 0; i < inv.size; i++) {
-        if (inv.getItem(i) && !keep(inv.getItem(i))) inv.setItem(i);
+        const item = inv.getItem(i);
+        if (item && (!keep(item) || (!plain(item) && MOB_DROP.test(item.typeId)))) inv.setItem(i);
       }
     }
 
@@ -396,8 +402,8 @@ data:
     warrior with any piece of its kit neither worn nor carried (a join, a
     death, a loss) is given just what it lacks; one carried but not worn gets
     the wearing step, which also drops another role's pieces. A warrior in its
-    own kit sheds other kits' gear and second copies of its own, never food or
-    blocks. One wearing a netherite chestplate that is not its own (another
+    own kit sheds other kits' gear, second copies of its own and unnamed gear
+    picked up from mobs, never food or blocks. One wearing a netherite chestplate that is not its own (another
     role's, or a higher tier) was handed that kit and is left alone; one left
     in a lower tier gets its own back. A duel's hold on kitwait stops all of
     it, and every catalog kit function holds it for a few seconds. The kits

@@ -328,6 +328,21 @@ if (slots.filter(Boolean).length !== 8 || !worn.Offhand) {
   process.exit(1);
 }
 
+// Arena mobs drop the plain armour and swords they were handed; a warrior in
+// its own kit sheds those too, and keeps plain things that are not gear.
+reset(item("§6§lLegendary Duelist Chestplate", "minecraft:netherite_chestplate"));
+slots.splice(0, slots.length,
+  ...["leather_helmet", "leather_chestplate", "leather_leggings", "leather_boots", "chainmail_boots",
+      "iron_chestplate", "golden_helmet", "diamond_leggings", "stone_sword", "iron_sword", "diamond_sword",
+      "netherite_sword", "iron_axe", "bread", "rotten_flesh", "iron_ingot"].map((t) => item(undefined, `minecraft:${t}`)),
+  item("Dota's Cap", "minecraft:leather_helmet"));
+inventory.size = slots.length;
+handler({ id: "kits:shed", message: "Legendary Duelist", sourceEntity: player });
+if (state() !== "netherite_sword,iron_axe,bread,rotten_flesh,iron_ingot,leather_helmet") {
+  console.error("shed kept picked-up mob gear", state());
+  process.exit(1);
+}
+
 // A refit hands over only the lacking pieces and discards the rest of the kit,
 // leaving nothing on the ground. Nothing held is touched.
 let entities = [];
