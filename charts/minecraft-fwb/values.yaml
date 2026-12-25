@@ -1981,9 +1981,9 @@ joinProbe:
 # The probe's limits are this check's limits: it asks the signaling endpoint
 # from inside the network, not the gameplay route, the public route or a login.
 heartbeat:
-  # Off until the ping address is in Vault: enabled without it, the
-  # ExternalSecret fails to sync and the pod waits for its Secret.
-  enabled: false
+  # Needs the ping address in Vault first: without it the ExternalSecret fails
+  # to sync and the pod waits for its Secret.
+  enabled: true
 
   image: alpine/k8s:1.37.2
 
