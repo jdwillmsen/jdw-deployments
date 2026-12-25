@@ -349,8 +349,8 @@ crew:
   #
   # `kitGear: true` (off by default) gives a lab unit KIT_GEAR: a kit chest
   # visit also wears armour it carries and takes a pickaxe and axe it lacks.
-  # It must stay off for warriors: the unit-kit pack's shed step clears unnamed
-  # armour and swords a warrior carries, including a piece waiting to be worn.
+  # It must stay off for warriors: the unit-kit pack dresses them itself, and
+  # shedding the gear they pick up there would take a piece waiting to be worn.
   #
   # A unit with `idle` runs crew's idle mode, the stand-in for an FWB AFK bot
   # (crew docs/idle-mode.md): `facing` (yaw), `stow`, `seat` ("x,y,z" of a
