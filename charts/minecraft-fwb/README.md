@@ -1162,6 +1162,7 @@ Its readers are the dashboard panels and the agent's `!online` and `!version`.
 | Pod container readiness | `kube_pod_container_status_ready` | the server answers on loopback |
 | `JdwillmsenMinecraftUnreachable` | blackbox TCP connect to the signaling NodePort | a player can reach the port |
 | `JdwillmsenMinecraftUnjoinable` | `mc_joinprobe_joinable`, `mc_joinprobe_server_info{version}` | the signaling endpoint answers and what version it advertises |
+| `JdwillmsenMinecraftJoinProbeStale` | `mc_joinprobe_last_joinable_timestamp_seconds`, `mc_joinprobe_joinable` | the probe has stopped checking: it still reads joinable, but no handshake has completed for over 3 minutes, held for 10 |
 
 **Startup is on; liveness stays off on purpose.** The startup probe only acts
 while the server has not come up, and it gives up after about 20 minutes, which
@@ -1341,6 +1342,7 @@ Tested by `tools/tests/test-backup-offsite.sh` (needs docker).
 ```bash
 tools/tests/test-world-integrity-alerts.sh   # promtool unit tests for the rules above
 tools/tests/test-tick-rate-alerts.sh
+tools/tests/test-join-probe-alerts.sh        # the join probe's alerts: stuck, unjoinable, restarting, gone
 tools/tests/test-deploy-announce.sh          # the deploy-announce hook's decisions and digests
 tools/tests/test-map.sh                      # the map's exposure, the pack's init step, the map and live alerts, the browser checks
 tools/tests/test-map-admin.sh                # the map's admin alerts and their Loki copy

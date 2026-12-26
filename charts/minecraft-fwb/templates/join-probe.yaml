@@ -188,6 +188,30 @@ spec:
               refused -- 2 means the server is older than the client it was asked
               about, which is the version skew that locked everyone out in
               September 2026.
+        # A probe loop that stops leaves its last verdict on the gauge, so a
+        # stuck probe reads as a joinable server and the alert above cannot
+        # fire. /healthz answers 200 either way, so nothing restarts it.
+        #
+        # 180s is three probe intervals, clear of scrape delay and of the
+        # longest gap a nightly restart leaves behind a good reading. `tenant`
+        # is what Alertmanager routes a warning to Discord by.
+        - alert: JdwillmsenMinecraftJoinProbeStale
+          expr: |
+            (time() - mc_joinprobe_last_joinable_timestamp_seconds{namespace="{{ .Release.Namespace }}"} > 180)
+              and mc_joinprobe_joinable{namespace="{{ .Release.Namespace }}"} == 1
+          for: 10m
+          labels:
+            severity: warning
+            namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
+          annotations:
+            summary: Minecraft FWB join probe reads joinable but has stopped checking
+            description: >-
+              No handshake has completed for more than 3 minutes while
+              mc_joinprobe_joinable still reads 1, so the reading is old and
+              JdwillmsenMinecraftUnjoinable cannot fire. This says nothing about
+              the server. Check the join-probe pod's log; replacing that pod,
+              not the server's, starts the probe again.
         # `== 0` never matches a series that has stopped being produced, and a
         # probe that is not running is the case where nothing at all is
         # watching joinability.
