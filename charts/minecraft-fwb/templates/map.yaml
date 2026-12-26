@@ -354,7 +354,29 @@ spec:
               has, so the page looks fine and only its "updated" time gives it
               away. mcmap_snapshots_total by result says whether the bridge is
               refusing (busy), the copy is failing (failed), or the cycle is
-              not running at all.
+              not running at all. ok there means the world is being copied and
+              the drawing is failing: see mcmap_render_failures_total, and
+              mcmap_renderer_pinned, which is 0 when the renderer could not be
+              installed.
+        - alert: JdwillmsenMinecraftMapRendererNotPinned
+          # A map build that exports no such gauge is absent here, which is
+          # quiet. The wait rides out a pod that has not finished installing.
+          expr: |
+            mcmap_renderer_pinned{namespace="{{ .Release.Namespace }}"} == 0
+          for: 15m
+          labels:
+            severity: warning
+            namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
+          annotations:
+            summary: The Minecraft FWB map is not drawing with its pinned renderer
+            description: >-
+              The pinned renderer build could not be installed, usually because
+              the download address now serves a newer one. With an earlier
+              build on the volume the map still draws and its log says
+              "drawing with an earlier one"; with none it draws nothing and
+              the log says "renderer unavailable". The world is copied and
+              retained either way. The log names the reason.
         - alert: JdwillmsenMinecraftMapNeverRendered
           # A gauge that was never set is absent rather than old, so the
           # staleness expression above has nothing to compare and stays quiet
