@@ -1890,7 +1890,7 @@ if ! out="$(cd "$work" && promtool test rules check-tests.yaml 2>&1)"; then
 fi
 
 # The pack's init step is on the game server's pod and carries the map's
-# image, which Renovate merges unattended. Three things together keep that
+# image, which Renovate updates with the map's. Three things together keep that
 # update off the game server, and each is easy to undo without noticing: the
 # step lives in its own file, Renovate is switched off for that file, and
 # the Application still lists it.

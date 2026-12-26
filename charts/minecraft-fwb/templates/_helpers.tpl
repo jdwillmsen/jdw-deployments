@@ -310,8 +310,8 @@ Deployment renders only with the map and the console bridge both on, and
 neither losing the page nor getting it back is a restart worth announcing.
 
 Kept apart from the server's digest because a map restart disconnects nobody.
-It earns one line in chat and no countdown, and Renovate merges map image bumps
-unattended, so this is the digest that moves most often.
+It earns one line in chat and no countdown, and map image bumps are frequent, so
+this is the digest that moves most often.
 
 Everything the map's pod template reads is in it, and nothing else. map.host,
 map.persistence, the alert thresholds and the browser checks are left out because they reach the

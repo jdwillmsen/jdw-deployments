@@ -210,8 +210,8 @@ spec:
                 # the release before this existed has none, and announcing a
                 # restart that is not happening is the one thing worse than
                 # missing one that is. This sync records it, so the next
-                # comparison is real. Renovate merges map image bumps
-                # unattended, which is the whole reason this line exists.
+                # comparison is real. Map image bumps are frequent, which is
+                # the whole reason this line exists.
                 MAP_CHANGING=false
                 if [[ "$MAP_ANNOUNCE" == "true" && -n "$EXPECTED_MAP_HASH" && -n "$LIVE_MAP_HASH" \
                       && "$LIVE_MAP_HASH" != "$EXPECTED_MAP_HASH" ]]; then

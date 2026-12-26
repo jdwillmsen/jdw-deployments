@@ -3,11 +3,10 @@
 # is installed into the world.
 #
 # They are in a file of their own for one reason. The step's image is the map's
-# image, and Renovate merges map image updates unattended because a map bump
-# restarts only the map pod. An init container on the game server pod breaks
-# that promise: on 2026-10-06 the same unattended update moved this tag and
-# restarted the world. renovate.json disables every update found in this
-# file, so the tags here move only when someone moves them.
+# image, and a map bump is meant to restart only the map pod. An init container
+# on the game server pod breaks that: on 2026-10-06 an unattended map update
+# moved this tag and restarted the world. renovate.json disables every update
+# found in this file, so the tags here move only when someone moves them.
 #
 # When to move it: when minecraft/mcmap/pack or its installer changed, which
 # the map's release notes say, and never past map.image.tag. An older pack is

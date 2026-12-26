@@ -626,8 +626,8 @@ parse — the installer logs it and exits 0, and the server starts without the
 pack. `tools/tests/test-map.sh` pins the pod spec around it so that stays
 true — no Secret, one mount, the map's own image at a tag no newer than the
 map's, the server's own user, no wrapper and no probe. The step is in a file of its own,
-`values-map-pack.yaml`, which Renovate is told to leave alone: the map's image is merged
-unattended, and that update must not reach the game server's pod. The comment on `minecraft-bedrock.initContainers`
+`values-map-pack.yaml`, which Renovate is told to leave alone: a map image bump
+must not reach the game server's pod. The comment on `minecraft-bedrock.initContainers`
 has the reasons.
 
 Two things can still hold the server in `Init`:
@@ -779,8 +779,9 @@ sync it is part of:
 | Map and server together | The server countdown only; the map line is not sent separately | As for the server |
 | Anything else | Nothing | No |
 
-Renovate merges map image bumps unattended, several times a week, so those
-restarts are now announced like any other. The map digest covers everything
+Map image bumps come several times a week, so those restarts are announced like
+any other. Renovate proposes them in a group of their own and does not merge
+them: a release can pin another renderer build. The map digest covers everything
 the map's pod template reads (image, env, resources, and the few values
 outside `map.*` that reach its env) and leaves out `map.host`,
 `map.persistence` and the alert thresholds, which never restart the pod.

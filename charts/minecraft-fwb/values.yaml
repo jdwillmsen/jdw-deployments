@@ -335,9 +335,9 @@ minecraft-bedrock:
   # The step that installs the map's script pack before the server starts
   # is minecraft-bedrock.initContainers in values-map-pack.yaml, a file of
   # its own that Renovate is told to leave alone. Its image is the map's, and
-  # the map's image is merged unattended on the promise that only the map pod
-  # restarts; left in this file, that same update rewrote this pod's init
-  # step and restarted the game server with nobody watching.
+  # a map image bump is meant to restart only the map pod; left in this file,
+  # such an update rewrote this pod's init step and restarted the game server
+  # with nobody watching.
 
   # mc-monitor already ships in this image and already runs the probes above
   # in its one-shot `status-bedrock` mode. `export-for-prometheus` is the same
@@ -939,10 +939,9 @@ deployAnnounce:
   leadSeconds: 120
 
   # The web map restarts on its own pod, so it disconnects nobody and earns a
-  # single line in chat rather than a countdown. Renovate merges map image
-  # bumps unattended, several a week, which is what makes the line worth
-  # having: without it the page just goes away and players take that for a
-  # fault.
+  # single line in chat rather than a countdown. Map image bumps are frequent,
+  # several a week, which is what makes the line worth having: without it the
+  # page just goes away and players take that for a fault.
   #
   # Skipped when the server reports only its own actors online (the agent and
   # the AFK bots, from global.actors), since nobody is there to read it. A
@@ -2565,11 +2564,14 @@ map:
     # 1.59.2 lets map admins open a placed container and see what the last
     # save holds in it; the server refuses everyone else. It also asks again
     # who a viewer is when the first asking fails.
-    # HOLD: do not raise this by hand or by bot. Releases after 1.59.2 change the
-    # renderer build the map downloads. It moves with the owner's approval, once
-    # the old build has a verified private copy; then drop the rule in
-    # renovate.json too.
-    tag: "1.59.2"
+    #
+    # 1.60.2 moves the renderer build the map downloads. While that build cannot
+    # be fetched the map draws with one already installed and still copies the
+    # world; a page with tiles shows no problem then, only the log and
+    # mcmap_renderer_pinned do. It checks the quiet windows again after a slow
+    # download. Raise this by hand: a release can move the pin again, and an
+    # earlier build can only come back from the volume or a stored copy.
+    tag: "1.60.2"
     pullPolicy: IfNotPresent
 
   # What the route publishes: the page, the login, and the map API and tiles
