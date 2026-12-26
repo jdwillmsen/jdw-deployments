@@ -570,6 +570,7 @@ tests:
           - exp_labels:
               severity: critical
               namespace: jdwillmsen-prd
+              tenant: jdwillmsen
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
@@ -636,6 +637,7 @@ tests:
           - exp_labels:
               severity: critical
               namespace: jdwillmsen-prd
+              tenant: jdwillmsen
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:

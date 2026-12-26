@@ -221,6 +221,8 @@ spec:
           labels:
             severity: critical
             namespace: {{ .Release.Namespace }}
+            # Alertmanager routes by this, as for the chart's other tenant alerts.
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft world backup is smaller than its recent typical size
             description: >-
