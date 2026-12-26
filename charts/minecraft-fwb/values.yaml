@@ -888,8 +888,8 @@ versionCheck:
     enabled: true
 
   bot:
-    # The AFK bot's image bakes in protocol data for exactly one Bedrock
-    # version (see bot.image's comment below), and the server no longer moves
+    # The bots' image bakes in protocol data for exactly one Bedrock
+    # version (see bot.crew below), and the server no longer moves
     # on a reviewed, human-visible schedule -- it can now restart hourly via
     # this same CronJob. A GitHub-hosted runner has no route to this LAN-only
     # server to check for itself (NodePort only, no LoadBalancer -- see
@@ -1058,65 +1058,12 @@ bot:
   # `default` coerces 0 back to 1.
   replicas: 1
 
-  image:
-    repository: ghcr.io/jdwillmsen/minecraft-afk-bot
-    # This image bakes in the protocol data for exactly one Bedrock version,
-    # so it needs a re-bump whenever that data goes stale. Renovate merges
-    # minor and patch bumps in their own group as soon as a release exists;
-    # a major still waits for a human.
-    #
-    # minecraftServer.version above tracks LATEST and can move on any pod
-    # restart -- there is no longer a single reviewed commit that bumps both
-    # together, so this tag's protocol data can silently drift behind the
-    # running server. Since 0.2.0 the bot rides out protocol-number-only
-    # bumps on its own (it pings the server each attempt and announces the
-    # advertised number -- the loop that took both bots down when 1.26.45
-    # shipped as protocol 2169 over unchanged packets); a release that
-    # actually changes the packet schema still needs this tag re-bumped,
-    # surfacing as a protocol_spoofed log line followed by session failures.
-    #
-    # 1.26.51 was such a release: this bot spoofed the advertised protocol,
-    # joined, and then died parsing a packet ("expected size was 393"), while
-    # bot2 on 1.1.0 rode the same bump out. 0.3.1 was the last TypeScript
-    # build; moving to 1.1.0 finishes the migration to the Go client both
-    # other workloads already run.
-    #
-    # The Go client's token cache format is its own: the cache this bot's PVC
-    # holds was written by the TypeScript build and cannot be reused, so the
-    # first pod on this tag will sit unauthenticated until someone completes
-    # the device-code login by hand. See README, "Relocating a bot".
-    #
-    # 1.2.0 is the presence release. It adds the reconciler: with PRESENCE_URL
-    # set, the bot asks the agent every 10 seconds whether it should be in the
-    # world, and closes its session and stops reconnecting while parked. With
-    # it unset the bot behaves exactly as before. 1.2.1 is the same code, the
-    # first build from the gameops monorepo.
-    #
-    # 1.2.2 closes a login it gives up on, the same fix as the agent's
-    # 0.27.1: the bot shares the fault because it carries a copy of the
-    # agent's client code.
-    #
-    # 1.5.2 respawns after a death on 1.26.52. It asked to respawn before the
-    # server had started looking for a spawn point, which 1.26.52 ignores, so
-    # a dead bot stayed dead and held no chunks until the nightly restart.
-    # The releases between are dependency bumps; gophertunnel is unchanged and
-    # go-raknet moves to the v1.15.2 the agent already runs on this server.
-    # 1.6.1 is the first build on gophertunnel v1.63 (protocol 2225); 1.5.x
-    # cannot decode the StartGame of Bedrock 1.26.60 and never spawns.
-    tag: "1.14.11"
-    pullPolicy: IfNotPresent
-
-  # On, this bot runs crew in idle mode instead of afkbot (crew
-  # docs/idle-mode.md), so one bot codebase is left. It reads the same token
-  # cache on the same volume, so turning it off again is the rollback: the
-  # afkbot image above takes over with no new sign-in. Both directions are
-  # pinned by tests in the gameops repo (file names, and a token crew has
-  # rewritten still loading in afkbot); the one gap, a token with no expiry,
-  # is not an issue for this bot, whose cached token has one. Renovate opens
-  # crew bumps here but does not merge them: a person does, and checks the
-  # bot rejoins.
+  # Crew in idle mode (crew docs/idle-mode.md). The image bakes in protocol
+  # data for one Bedrock version, so it moves with minecraftServer.version.
+  # Renovate opens crew bumps here but does not merge them: a person does, and
+  # checks the bot rejoins. Rolling back is the previous tag; the token cache
+  # on the volume stays.
   crew:
-    enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
       tag: "1.93.11"
@@ -1163,11 +1110,10 @@ bot:
   # bedrock-limit problem, still not addressed here.
   #
   # Raised 2026-12-01 for crew, which keeps every chunk section it is sent for
-  # its collision model, where afkbot keeps none: an idle crew unit measured
+  # its collision model: an idle crew unit measured
   # 216-236Mi RSS and under 30m CPU at radius 12 on the lab's flat hub, and
-  # its store alone can reach about 200Mi on built terrain. afkbot fits well
-  # inside this too, so a rollback leaves it as is. The quota gap above is
-  # CPU; memory had room. Measured 2026-12-01, tenant-quota used 10664Mi of
+  # its store alone can reach about 200Mi on built terrain. The quota gap
+  # above is CPU; memory had room. Measured 2026-12-01, tenant-quota used 10664Mi of
   # 12Gi requests and 26080Mi of 32Gi limits. After this +128Mi/+256Mi,
   # 1496Mi of requests and 6432Mi of limits are left, which still fits the
   # largest CronJob here (map-history-backfill, 512Mi/2Gi) on top.
@@ -1222,39 +1168,10 @@ bot2:
   # while after the client is gone.
   replicas: 1
 
-  image:
-    repository: ghcr.io/jdwillmsen/minecraft-afk-bot
-    # The Go implementation; bot above stays on TypeScript as a live control.
-    #
-    # This is a canary, not a migration. The two bots do the same job on the
-    # same server under the same conditions, so the farm's own output is the
-    # comparison -- and it is the only one that matters. A bot that connects
-    # but subtly fails to hold chunks looks perfectly healthy from Kubernetes,
-    # which is exactly the failure this pairing exists to catch.
-    #
-    # 1.1.0 restores protocol negotiation, which the Go rewrite dropped. The
-    # server runs Mojang's LATEST and upgrades itself on restart, and a point
-    # release that bumps only the protocol number gets a client kicked before
-    # login -- how 1.26.45 took the whole fleet offline over unchanged
-    # packets. Until this tag, the TypeScript bot was the only client on the
-    # server that would have survived a repeat.
-    #
-    # Rolling back is this value. The TypeScript image is not going anywhere
-    # until the farm says the Go one works.
-    #
-    # 1.2.1 (the presence release, first built from gameops), the same as bot
-    # above and for the same reason. 1.2.2 and 1.5.2 likewise.
-    # 1.6.1: gophertunnel v1.63 for Bedrock 1.26.60, as for bot above.
-    tag: "1.14.11"
-    pullPolicy: IfNotPresent
-
-  # Crew in idle mode in place of the image above, as bot has been since
-  # 2026-12-02. It reads the same token cache on the same volume, so turning
-  # this off is the rollback: the afkbot image takes over with no new sign-in.
-  # Renovate opens crew bumps here but does not merge them: a person does, and
-  # checks the bot rejoins and sits on its cushion.
+  # Crew in idle mode, as bot above. Renovate opens crew bumps here but does
+  # not merge them: a person does, and checks the bot rejoins and sits on its
+  # cushion.
   crew:
-    enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
       tag: "1.93.11"
@@ -1267,24 +1184,20 @@ bot2:
   username: fwb-afk-bot-2
 
   # This account plays as Dotablaze7321, who is a sheriff: a fixed fair, blond,
-  # blue-eyed, slim likeness in a county Class A uniform. Needs afkbot 1.10.0:
-  # older images reject an unknown SKIN_THEME and exit before connecting, so
-  # rolling the image back below 1.10.0 must also set this to dotablaze (1.9.0)
-  # or remove it.
+  # blue-eyed, slim likeness in a county Class A uniform.
   skinTheme: sheriff
 
   # The direction this bot looks once spawned (north, south, east, west or yaw
-  # degrees, quoted: an unquoted 0 reads as unset). Needs afkbot 1.11.0; older
-  # images simply ignore it, so rolling back is safe. 89 is the bearing from
+  # degrees, quoted: an unquoted 0 reads as unset). 89 is the bearing from
   # the bot at 128.5, 229.5 to the doorway at 121.5, 229.6 (due west is 90).
   facing: "89"
 
   # Puts the held item away by selecting an empty hotbar slot; nothing is
-  # deleted. Needs afkbot 1.14.0.
+  # deleted.
   stow: true
 
   # x,y,z of the cushion the bot sits on. It finds the seat within 1.5 blocks
-  # and interacts with it like a client; implies stow. Needs afkbot 1.14.0.
+  # and interacts with it like a client; implies stow.
   seat: "128.5,70,229.5"
 
   # The gamertag this account plays as is afk-bot-2's in global.actors. It was
@@ -1308,8 +1221,7 @@ bot2:
   # than guessed — same workload shape, same numbers.
   #
   # Memory raised for crew as bot's was: it keeps every chunk section it is
-  # sent, which afkbot does not. Bot measures 206-243Mi at radius 12, so this
-  # is the same size, and afkbot fits inside it too.
+  # sent. Bot measures 206-243Mi at radius 12, so this is the same size.
   resources:
     requests:
       memory: 256Mi
