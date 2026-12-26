@@ -367,6 +367,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map is not drawing with its pinned renderer
             description: >-

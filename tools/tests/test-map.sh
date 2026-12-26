@@ -1119,6 +1119,7 @@ tests:
           - exp_labels:
               severity: warning
               namespace: jdwillmsen-prd
+              tenant: jdwillmsen
             exp_annotations:
               summary: "The Minecraft FWB map is not drawing with its pinned renderer"
               description: "The pinned renderer build could not be installed, usually because the download address now serves a newer one. With an earlier build on the volume the map still draws and its log says \"drawing with an earlier one\"; with none it draws nothing and the log says \"renderer unavailable\". The world is copied and retained either way. The log names the reason."
