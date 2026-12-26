@@ -61,9 +61,51 @@ import sys, yaml
 rules = [r for g in yaml.safe_load(open(sys.argv[1]))["groups"] for r in g["rules"]]
 got = {r["alert"]: r["annotations"]["value"] for r in rules if "value" in r["annotations"]}
 want = {"JdwillmsenMinecraftWorld" + n: '{{ printf "%.0f" $value }}'
-        for n in ("ChunksLost", "ChunkCountDropped", "ArchiveChunksDropped")}
+        for n in ("ChunksLost", "ChunkCountDropped", "CorruptionReported", "ArchiveShrank",
+                  "ArchiveChunksDropped")}
 assert got == want, got
 PY
+
+# The Loki rule's expression is LogQL, which promtool cannot run. Its
+# annotations are the same templates either way, so they are rendered over a
+# stand-in expression to check the number the relay will read.
+helm template minecraft-fwb "$here/charts/minecraft-fwb" \
+  --namespace jdwillmsen-prd \
+  -f "$here/charts/minecraft-fwb/values.yaml" \
+  | python3 -c "
+import sys, yaml
+for doc in yaml.safe_load_all(sys.stdin):
+    if doc and doc.get('kind') == 'ConfigMap' and doc['metadata']['name'].endswith('-world-integrity-loki-rules'):
+        groups = yaml.safe_load(doc['data']['minecraft-fwb-world-integrity.yaml'])
+        rule = groups['groups'][0]['rules'][0]
+        rule['expr'] = 'sum(stand_in_lines) > 0'
+        print(yaml.safe_dump({'groups': [{'name': 'loki-stand-in', 'rules': [rule]}]}, sort_keys=False))
+" > "$work/loki-rules.yaml"
+[ -s "$work/loki-rules.yaml" ] || fail "could not extract the world-integrity Loki rule from the chart"
+
+cat > "$work/tests-loki.yaml" <<'EOF'
+rule_files:
+  - loki-rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'stand_in_lines'
+        values: '3+0x5'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: JdwillmsenMinecraftWorldCorruptionLogged
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+            exp_annotations:
+              summary: "Minecraft FWB logged world database corruption"
+              value: "3"
+              description: "3 corruption line(s) from the server in the last 5m. The repair the server runs next drops whatever it cannot find, so a clean start afterwards is not a healthy world. Stop the backup before it rotates the last good archive away, then measure the loss with the map's chunk count. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+EOF
+( cd "$work" && promtool test rules tests-loki.yaml ) || fail "the Loki corruption annotation test did not pass"
 
 # The expression the archive alert shipped with, kept here and nowhere else: it
 # is the control for the baseline-reset case below and must never be a rule
@@ -315,6 +357,7 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB reported its world database corrupt"
+              value: "1"
               description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # Two hours later the pod that saw the line is long gone and its
@@ -327,6 +370,7 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB reported its world database corrupt"
+              value: "1"
               description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # Past the window, with a bridge that has reported clean the whole time.
@@ -346,6 +390,55 @@ tests:
       - eval_time: 55m
         alertname: JdwillmsenMinecraftWorldCorruptionReported
         exp_alerts: []
+
+  # The value the relay compares. A further corruption line has to read as more
+  # than the first, and the replacement bridge's empty count must not take the
+  # higher number back.
+  - interval: 1m
+    name: a further corruption line raises the reported value
+    input_series:
+      - series: 'mc_console_bridge_world_corruption_detected{namespace="jdwillmsen-prd",instance="10.244.5.10:9102"}'
+        values: '1+0x30'
+      - series: 'mc_console_bridge_world_corruption_lines_total{namespace="jdwillmsen-prd",instance="10.244.5.10:9102"}'
+        values: '1+0x9 3+0x20'
+      - series: 'mc_console_bridge_world_corruption_detected{namespace="jdwillmsen-prd",instance="10.244.5.11:9102"}'
+        values: '_x31 0+0x30'
+      - series: 'mc_console_bridge_world_corruption_lines_total{namespace="jdwillmsen-prd",instance="10.244.5.11:9102"}'
+        values: '_x31 0+0x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: JdwillmsenMinecraftWorldCorruptionReported
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+            exp_annotations:
+              summary: "Minecraft FWB reported its world database corrupt"
+              value: "1"
+              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+      - eval_time: 15m
+        alertname: JdwillmsenMinecraftWorldCorruptionReported
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+            exp_annotations:
+              summary: "Minecraft FWB reported its world database corrupt"
+              value: "3"
+              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+      - eval_time: 50m
+        alertname: JdwillmsenMinecraftWorldCorruptionReported
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+            exp_annotations:
+              summary: "Minecraft FWB reported its world database corrupt"
+              value: "3"
+              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   # The measurement stopping entirely. Every other rule here is a comparison,
   # and a comparison never matches a series nobody is producing, so without
@@ -575,6 +668,7 @@ tests:
               artifact: world
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "28650017"
               description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # The control. This is the expression the alert shipped with, on the same
@@ -642,6 +736,44 @@ tests:
               artifact: world
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "19304010"
+              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+
+  - interval: 4m
+    name: a deeper shrink raises the reported value
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.7.245:9101"}'
+        values: '400000000+0x2519 380000000+0x29 340000000+0x29'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.7.245:9101"}'
+        values: '1+0x2579'
+    alert_rule_test:
+      - eval_time: 169h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "20000000"
+              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+      - eval_time: 171h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "60000000"
               description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 

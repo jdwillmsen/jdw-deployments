@@ -41,6 +41,8 @@ data:
               namespace: {{ .Release.Namespace }}
             annotations:
               summary: "Minecraft FWB logged world database corruption"
+              # The alert relay judges a growing loss on this number: the lines in the window.
+              value: {{ `'{{ printf "%.0f" $value }}'` }}
               description: "{{ "{{ $value }}" }} corruption line(s) from the server in the last {{ .Values.worldIntegrity.loki.window }}. The repair the server runs next drops whatever it cannot find, so a clean start afterwards is not a healthy world. Stop the backup before it rotates the last good archive away, then measure the loss with the map's chunk count. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 {{- end }}
