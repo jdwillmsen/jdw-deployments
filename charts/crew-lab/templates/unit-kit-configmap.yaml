@@ -71,12 +71,45 @@ data:
   # It also hands each listed player their kit once, on their first join after
   # this tag was set; change the tag to hand everyone theirs again. And it
   # deletes gear a catalog kit mob drops (tools/crew-lab-kits.py marks it).
+  # A unit being drained is giving its gear up, and anything handed back would
+  # keep that from ever finishing. It says so by playing the waving emote every
+  # 2 s, and everything here leaves it alone until 10 s after the last one.
   main.js: |
     import { world, system, EquipmentSlot } from "@minecraft/server";
 
     const KIT_ON_JOIN = { Dotablaze: "dota", LightKing0221: "lightking" };
     const KIT_ON_JOIN_TAG = "kit_on_join_1";
     const MOB_GEAR = "§r§8Mob gear";
+    {{- $units := list }}
+    {{- range $unit := include "crew.units" $ | fromYamlArray }}
+    {{- if include "crew.onLab" $unit }}{{ $units = append $units $unit.name }}{{ end }}
+    {{- end }}
+
+    // Only a unit's emote counts, so a person waving changes nothing.
+    const UNITS = new Set({{ $units | toJson }});
+    const DRAIN_EMOTE = "4c8ae710-df2e-47cd-814d-cc7bf21a3d67";
+    const STAND_DOWN = "crew_draining";
+    const STAND_DOWN_TICKS = 200;
+    const lastEmote = new Map();
+    const standsDown = (player) => player.hasTag(STAND_DOWN);
+
+    world.afterEvents.playerEmote.subscribe(({ player, personaPieceId }) => {
+      if (personaPieceId !== DRAIN_EMOTE || !UNITS.has(player.name)) return;
+      lastEmote.set(player.id, system.currentTick);
+      player.addTag(STAND_DOWN);
+    });
+
+    // A tag left from before a restart of the scripts has no time recorded, so
+    // its 10 s start now.
+    system.runInterval(() => {
+      for (const player of world.getPlayers({ tags: [STAND_DOWN] })) {
+        if (!lastEmote.has(player.id)) lastEmote.set(player.id, system.currentTick);
+        if (system.currentTick - lastEmote.get(player.id) >= STAND_DOWN_TICKS) {
+          player.removeTag(STAND_DOWN);
+          lastEmote.delete(player.id);
+        }
+      }
+    }, 20);
 
     world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
       const kit = KIT_ON_JOIN[player.name];
@@ -118,7 +151,7 @@ data:
     ];
 
     system.afterEvents.scriptEventReceive.subscribe(({ id, message, sourceEntity }) => {
-      if (sourceEntity?.typeId !== "minecraft:player") return;
+      if (sourceEntity?.typeId !== "minecraft:player" || standsDown(sourceEntity)) return;
       // The dropped kit is picked up over the following ticks.
       if (id === "kits:arrange") system.runTimeout(() => arrange(sourceEntity, message.trim()), 40);
       if (id === "kits:warrior") system.runTimeout(() => dress(sourceEntity, message.trim()), 40);
@@ -230,7 +263,8 @@ data:
 
     // Only for squad warriors: a person may carry several kits on purpose.
     function dress(player, owner) {
-      if (!player.isValid) return;
+      // Asked again: a drain can start in the ticks this waited.
+      if (!player.isValid || standsDown(player)) return;
       const inv = player.getComponent("inventory").container;
       const tier = `${owner.split(" ")[0]} `;
       for (let i = 0; i < inv.size; i++) {
@@ -314,7 +348,7 @@ data:
     }
 
     function arrange(player, owner) {
-      if (!player.isValid) return;
+      if (!player.isValid || standsDown(player)) return;
       const inv = player.getComponent("inventory").container;
       // Names are "<owner> <title>" once the colour codes and the "!!"
       // sparkle are gone.
@@ -378,7 +412,7 @@ data:
   equip.mcfunction: |
     {{- range $unit := include "crew.units" $ | fromYamlArray }}
     {{- if include "crew.onLab" $unit }}
-    {{- $n := $unit.name | quote }}
+    {{- $n := printf "%q,tag=!crew_draining" $unit.name }}
     {{- $lab := include "crew.labRole" $unit }}
     {{- /* An idle unit gets no gear: an FWB AFK bot has none handed to it. */}}
     {{- if and (not $unit.hard) (not (hasKey $unit "idle")) (ne $unit.role "warrior") (not $lab) }}
