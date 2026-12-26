@@ -206,18 +206,29 @@ assert "run function kits/" not in equip
 assert 'runCommand(`function kits/${owner.split(" ")[1].toLowerCase()}/t5`)' in cm["main.js"]
 assert "MOB_GEAR" in cm["main.js"] and "EquipmentSlot.Head" in cm["main.js"]
 
-# A draining unit is giving its gear up, so no command reaches a unit without
-# asking. A new line that leaves the tag out fails here.
-for line in (equip + "\n" + restock).splitlines():
-    line = line.strip()
-    if not line or line.startswith("#"):
-        continue
-    selectors = re.findall(r"@[aepr](?![A-Za-z])", line)
-    if "restock" != line and (selectors or re.search(r"\b(tp|give|replaceitem entity|gamemode|function|scriptevent)\b", line)):
-        if "unless entity @a[name=" in line:
+# A draining unit is giving its gear up. Every line the pack runs by itself
+# either asks for the tag or is a known command on the world, not on a unit.
+GUARDED = r'(execute as|scoreboard players (add|remove)) @a\[name="[^"]+",tag=!crew_draining[],]'
+WORLD = (
+    r"scoreboard objectives add \w+ dummy$",
+    r"scoreboard players (add|set) (kit|restock|rules) unitkit \d+$",
+    r"execute if score (kit|restock) unitkit matches 40\.\. run function unit_kit/equip$",
+    r"execute if score (kit|restock) unitkit matches \S+ run (function unit_kit/restock|scoreboard players set (kit|restock) unitkit 0)$",
+    r"execute if score rules unitkit matches \S+ run gamerule (keepinventory true|mobgriefing false)$",
+    r"(execute unless entity @a\[[^]]*\] run )?(setblock|fill|replaceitem block|tickingarea) [^@]*$",
+)
+for name in ("tick.mcfunction", "init.mcfunction", "equip.mcfunction", "restock.mcfunction"):
+    for line in cm[name].splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
             continue
-        assert re.match(r'(execute as|scoreboard players (add|remove)) @a\[name="[^"]+",tag=!crew_draining[],]', line), line
-        assert len(selectors) == 1, line
+        if re.match(GUARDED, line):
+            assert len(re.findall(r"@[aepr](?![A-Za-z])", line)) == 1, (name, line)
+            continue
+        assert any(re.match(w, line) for w in WORLD), (name, line)
+# A new event handler or interval in the script is a new way to hand a unit
+# something: guard it, then count it here.
+assert (cm["main.js"].count(".subscribe("), cm["main.js"].count("system.runInterval(")) == (4, 2)
 
 assert any(v["name"] == "unit-kit" and v["configMap"]["name"] == "crew-lab-unit-kit" for v in sts["volumes"])
 PY
