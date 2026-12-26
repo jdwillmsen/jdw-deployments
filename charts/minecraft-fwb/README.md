@@ -589,6 +589,35 @@ to `2` one cycle later.
   at 80% of any claim in the namespace, which is the signal to expand the map
   PVC; TrueNAS iSCSI expands online.
 
+## Going back to the earlier renderer
+
+The map downloads its renderer by sha256 into `tools/unmined/<sha256>/` on its
+volume and keeps every build it has installed. The vendor serves only the
+newest, so a private copy of the earlier build is kept in a bucket, and
+`map.rendererCopy` renders two Jobs that read it. Both come from a suspended
+CronJob and run only when started by hand. Neither one logs the key.
+
+The key is read-only, lives in Vault at `map.rendererCopy.vaultKey`, and is
+made by the owner. The ExternalSecret reports an error until it exists.
+
+```bash
+ns=jdwillmsen-prd
+# Fetches, verifies and unpacks the copy. Mounts no map volume.
+kubectl -n $ns create job --from=cronjob/minecraft-fwb-map-renderer-check renderer-check
+kubectl -n $ns wait --for=condition=complete job/renderer-check --timeout=15m
+kubectl -n $ns logs job/renderer-check
+
+# Puts the build back on the map volume. Runs beside the map pod, on its node,
+# so the map has to be scaled up.
+kubectl -n $ns create job --from=cronjob/minecraft-fwb-map-renderer-restore renderer-restore
+kubectl -n $ns wait --for=condition=complete job/renderer-restore --timeout=15m
+kubectl -n $ns logs job/renderer-restore
+```
+
+The restore writes nothing when the installed build already matches the copy.
+A build that differs is renamed to `<sha256>.failed-<time>` and kept. Tiles,
+the world mirror and other builds are not touched.
+
 ## Live layer
 
 The map draws players and mobs where they are now, a second or two behind
@@ -1346,6 +1375,7 @@ tools/tests/test-join-probe-alerts.sh        # the join probe's alerts: stuck, u
 tools/tests/test-deploy-announce.sh          # the deploy-announce hook's decisions and digests
 tools/tests/test-map.sh                      # the map's exposure, the pack's init step, the map and live alerts, the browser checks
 tools/tests/test-map-admin.sh                # the map's admin alerts and their Loki copy
+tools/tests/test-map-renderer.sh             # what the renderer copy jobs may touch, and their script's refusals
 tools/tests/test-world-guard.sh              # the checker's unit tests; the guard and sidecar in both Bedrock charts
 tools/tests/test-world-guard-alerts.sh       # promtool for the Held page; the would_hold line against its Loki rule
 tools/tests/test-world-restore.sh            # what the restore tool's pods may touch
