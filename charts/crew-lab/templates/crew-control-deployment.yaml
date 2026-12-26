@@ -66,6 +66,10 @@ spec:
               value: "0.0.0.0:{{ .Values.crew.control.port }}"
             - name: LOG_LEVEL
               value: {{ .Values.crew.control.logLevel | quote }}
+            {{- with .Values.crew.control.goMemLimit }}
+            - name: GOMEMLIMIT
+              value: {{ . | quote }}
+            {{- end }}
             - name: PUBLIC_ORIGIN
               value: {{ printf "https://%s" .Values.crew.route.host | quote }}
             - name: CREW_OPERATORS
