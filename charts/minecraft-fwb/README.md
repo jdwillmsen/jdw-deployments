@@ -625,6 +625,15 @@ kubectl -n $ns wait --for=condition=complete job/renderer-restore --timeout=15m
 kubectl -n $ns logs job/renderer-restore
 ```
 
+Going back to an earlier map release needs the restore only when
+`tools/unmined/` no longer holds that release's build; the map keeps every build
+it installed, so usually reverting the tag is enough. When the build is missing,
+run the restore first, while the newer map is still up, then revert. A map
+already reverted without it keeps serving its existing tiles but takes no new
+snapshot, and picks the build up on its next cycle once restored, with no
+restart. Tiles are kept either way: changed areas are redrawn by the older
+build, and the rest stay as they were.
+
 The restore writes nothing when the installed build already matches the copy.
 A build that differs is renamed to `<sha256>.failed-<time>` and kept. Tiles,
 the world mirror and other builds are not touched.
