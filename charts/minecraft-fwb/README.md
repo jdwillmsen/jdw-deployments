@@ -597,8 +597,19 @@ newest, so a private copy of the earlier build is kept in a bucket, and
 `map.rendererCopy` renders two Jobs that read it. Both come from a suspended
 CronJob and run only when started by hand. Neither one logs the key.
 
-The key is read-only, lives in Vault at `map.rendererCopy.vaultKey`, and is
-made by the owner. The ExternalSecret reports an error until it exists.
+The key can read that one object and nothing else. It is made with the owner's
+approval and kept in Vault; only `access_key` and `secret_key` are there.
+
+`map.rendererCopy.enabled` is off until the key is stored, because an
+ExternalSecret with nothing to read would mark the whole app Degraded. Turn it
+on in its own change, then run the check.
+
+If the copy moves to another S3 server, change `endpoint`, `region`, `bucket`,
+`object` and `caCert` under `map.rendererCopy` (`archiveSha256` too if the
+archive is packed again), and give the new server a key that can only read that
+object. The Jobs use plain S3 calls and need no other change. The key script's
+MinIO user and policy steps do not carry over to another kind of server.
+`secretStore` names the store the key is read from.
 
 ```bash
 ns=jdwillmsen-prd

@@ -17,8 +17,16 @@ render() {
     -f "$chart/values.yaml" -f "$chart/values-prd.yaml" \
     -f "$chart/values-console-bridge.yaml" -f "$chart/values-map-pack.yaml" "$@"
 }
-render >"$work/on.yaml"
-render --set map.rendererCopy.enabled=false >"$work/off.yaml"
+render >"$work/off.yaml"
+render --set map.rendererCopy.enabled=true >"$work/on.yaml"
+[ "$(grep -c 'renderer-copy\|renderer-check\|renderer-restore' "$work/off.yaml" || :)" = 0 ] ||
+  fail "something of the renderer copy renders by default"
+echo "ok: nothing renders while the switch is off"
+render --set map.rendererCopy.enabled=true --set map.rendererCopy.secretStore.name=other \
+  --set map.rendererCopy.secretStore.kind=SecretStore --set map.rendererCopy.endpoint=https://moved.invalid >"$work/moved.yaml"
+grep -A2 'secretStoreRef:' "$work/moved.yaml" | grep -q 'name: other' || fail "the store is not a setting"
+grep -q 'https://moved.invalid' "$work/moved.yaml" || fail "the address is not a setting"
+echo "ok: the store and the address are settings"
 
 python3 - "$work" <<'PY'
 import sys, yaml
@@ -85,7 +93,7 @@ chmod 755 "$work/bin/aws"
 
 run() {
   env PATH="$work/bin:$PATH" FAKE_OBJECT="$work/copy.tar.gz" \
-    S3_ENDPOINT=https://store.invalid S3_BUCKET=b S3_OBJECT=o S3_CA_FILE=/dev/null \
+    S3_ENDPOINT=https://store.invalid S3_REGION=r S3_BUCKET=b S3_OBJECT=o S3_CA_FILE=/dev/null \
     ARCHIVE_SHA256="$sum" BUILD_DIR="$build" TOOLS_DIR="$work/data/tools/unmined" \
     "$@" bash "$work/copy.sh" >"$work/last.log" 2>&1
 }

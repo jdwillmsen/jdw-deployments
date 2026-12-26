@@ -12,14 +12,14 @@ metadata:
 spec:
   refreshInterval: 1h
   secretStoreRef:
-    name: vault
-    kind: ClusterSecretStore
+    name: {{ .Values.map.rendererCopy.secretStore.name }}
+    kind: {{ .Values.map.rendererCopy.secretStore.kind }}
   target:
     name: {{ $name }}-copy
     creationPolicy: Owner
     deletionPolicy: Retain
   data:
-    {{- range $key := list "access_key" "secret_key" "endpoint" "bucket" "object" "ca_crt" }}
+    {{- range $key := list "access_key" "secret_key" }}
     - secretKey: {{ $key }}
       remoteRef:
         key: {{ $.Values.map.rendererCopy.vaultKey }}
@@ -37,6 +37,8 @@ metadata:
 data:
   map-renderer-copy.sh: |
 {{ .Files.Get "scripts/map-renderer-copy.sh" | indent 4 }}
+  ca.crt: |
+{{ required "map.rendererCopy.caCert is needed" .Values.map.rendererCopy.caCert | indent 4 }}
 {{- range $mode := list "check" "restore" }}
 ---
 apiVersion: batch/v1
@@ -106,12 +108,20 @@ spec:
                 - name: BUILD_DIR
                   value: {{ $.Values.map.rendererCopy.buildSha256 | quote }}
                 - name: S3_CA_FILE
-                  value: /copy/ca_crt
+                  value: /copy/ca.crt
+                - name: S3_ENDPOINT
+                  value: {{ $.Values.map.rendererCopy.endpoint | quote }}
+                - name: S3_REGION
+                  value: {{ $.Values.map.rendererCopy.region | quote }}
+                - name: S3_BUCKET
+                  value: {{ $.Values.map.rendererCopy.bucket | quote }}
+                - name: S3_OBJECT
+                  value: {{ $.Values.map.rendererCopy.object | quote }}
                 {{- if eq $mode "restore" }}
                 - name: TOOLS_DIR
                   value: /data/tools/unmined
                 {{- end }}
-                {{- range $env, $key := dict "AWS_ACCESS_KEY_ID" "access_key" "AWS_SECRET_ACCESS_KEY" "secret_key" "S3_ENDPOINT" "endpoint" "S3_BUCKET" "bucket" "S3_OBJECT" "object" }}
+                {{- range $env, $key := dict "AWS_ACCESS_KEY_ID" "access_key" "AWS_SECRET_ACCESS_KEY" "secret_key" }}
                 - name: {{ $env }}
                   valueFrom:
                     secretKeyRef:
@@ -138,11 +148,11 @@ spec:
               configMap:
                 name: {{ $name }}-copy
             - name: copy
-              secret:
-                secretName: {{ $name }}-copy
+              configMap:
+                name: {{ $name }}-copy
                 items:
-                  - key: ca_crt
-                    path: ca_crt
+                  - key: ca.crt
+                    path: ca.crt
             - name: tmp
               emptyDir:
                 sizeLimit: 512Mi
