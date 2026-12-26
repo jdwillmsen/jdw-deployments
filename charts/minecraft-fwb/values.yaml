@@ -2653,6 +2653,52 @@ map:
     # JdwillmsenMinecraftVolumeNearFull is the signal to expand it.
     size: 10Gi
 
+  # The renderer build the map used before its pin moved, for a volume that has
+  # lost that build. See README, "Going back to the
+  # earlier renderer". Neither job runs by itself.
+  rendererCopy:
+    # Off until the store exists and holds the key: an ExternalSecret with
+    # nothing to read would mark the whole app Degraded.
+    enabled: false
+    # Where the read-only key is: a kv document holding access_key and
+    # secret_key. The key is never in this repository.
+    secretStore:
+      name: vault-jdwillmsen
+      kind: ClusterSecretStore
+    vaultKey: minecraft-fwb-map-renderer
+    # Where it is read from. These and the two checksums are all that changes if
+    # it moves to another S3 server.
+    endpoint: https://192.168.1.205:9000
+    region: us-east-1
+    bucket: mcmap-renderer
+    object: unmined-a47ec942-installed.tar.gz
+    # The public certificate of the authority that signed the server's.
+    caCert: |
+      -----BEGIN CERTIFICATE-----
+      MIIBqzCCAVCgAwIBAgIUT0+mMv1nLJ4iotAz5LOz45kQuIkwCgYIKoZIzj0EAwIw
+      ITEfMB0GA1UEAwwWamR3bGFicyBtaW5pby1zdGF0ZSBDQTAeFw0yNjA3MjQwNDEx
+      MzBaFw0zNjA3MjEwNDExMzBaMCExHzAdBgNVBAMMFmpkd2xhYnMgbWluaW8tc3Rh
+      dGUgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAR04UpOzsKhUA0CsBSilAtu
+      wJ7dVasIcmcEnThHvyW2UcRxntDGdAtCCdHJ3s74Hf2IDWJayAmHmys1+AvLvXtB
+      o2YwZDAdBgNVHQ4EFgQUfYej3B+AJ+KIUd3Rd0eu6Jk+BAIwHwYDVR0jBBgwFoAU
+      fYej3B+AJ+KIUd3Rd0eu6Jk+BAIwEgYDVR0TAQH/BAgwBgEB/wIBADAOBgNVHQ8B
+      Af8EBAMCAQYwCgYIKoZIzj0EAwIDSQAwRgIhALI/fndx0E1kGpOjfOnJgNjbeHNE
+      927ggCPcewQowHP9AiEA9iCRX6Ug0APXrVcUiKf8xAmrccYPqYyhCXSV8GMYghw=
+      -----END CERTIFICATE-----
+    # What the archive must hash to. Checked before anything is written.
+    archiveSha256: "c031bd893b5bdb549cc99414f23ba3ec1948c38eca5341794bb335fcc2f1e7de"
+    # The pin of map 1.59.2, which is the directory it looks the build up in.
+    buildSha256: "a47ec942a6d4a0f2e68323ed6c4da3221fe9d09353c2132188042776f96e47d7"
+    # Pinned by digest: it holds a credential and can write the map's volume.
+    image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
   resources:
     requests:
       cpu: 100m

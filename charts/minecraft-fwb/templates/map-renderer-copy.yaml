@@ -1,0 +1,171 @@
+{{- if and .Values.map.enabled .Values.map.rendererCopy.enabled }}
+{{- $name := printf "%s-renderer" (include "map.name" .) }}
+{{- $maxRunSeconds := 900 }}
+# The way back to the earlier renderer build when the map's volume no longer
+# holds it. It is read from the store named in the values with a key that can
+# read that one object. Both jobs are suspended: someone starts one with
+# `kubectl create job --from=cronjob/<name>`.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}-copy
+  namespace: {{ .Release.Namespace }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: {{ .Values.map.rendererCopy.secretStore.name }}
+    kind: {{ .Values.map.rendererCopy.secretStore.kind }}
+  target:
+    name: {{ $name }}-copy
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    {{- range $key := list "access_key" "secret_key" }}
+    - secretKey: {{ $key }}
+      remoteRef:
+        key: {{ $.Values.map.rendererCopy.vaultKey }}
+        property: {{ $key }}
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
+    {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-copy
+  namespace: {{ .Release.Namespace }}
+data:
+  map-renderer-copy.sh: |
+{{ .Files.Get "scripts/map-renderer-copy.sh" | indent 4 }}
+  ca.crt: |
+{{ required "map.rendererCopy.caCert is needed" .Values.map.rendererCopy.caCert | indent 4 }}
+{{- range $mode := list "check" "restore" }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}-{{ $mode }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  # Never runs by itself; the schedule is only there because one is required.
+  suspend: true
+  schedule: "0 0 29 2 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ $maxRunSeconds }}
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            # Not the map's own label: the map's Service must not select this.
+            app: {{ $name }}-copy
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          # The map's own user, so that what is restored is the map's to run.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 2000
+            fsGroup: 2000
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          {{- if eq $mode "restore" }}
+          # The map's claim is ReadWriteOnce: only the node running the map can
+          # mount it a second time. With the map scaled away this stays Pending.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app: {{ include "map.name" $ }}
+                  topologyKey: kubernetes.io/hostname
+          {{- end }}
+          containers:
+            - name: {{ $mode }}
+              image: {{ $.Values.map.rendererCopy.image | quote }}
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/bash", "/scripts/map-renderer-copy.sh"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                - name: MODE
+                  value: {{ $mode }}
+                - name: HOME
+                  value: /tmp
+                - name: TMPDIR
+                  value: /tmp
+                - name: ARCHIVE_SHA256
+                  value: {{ $.Values.map.rendererCopy.archiveSha256 | quote }}
+                - name: BUILD_DIR
+                  value: {{ $.Values.map.rendererCopy.buildSha256 | quote }}
+                - name: S3_CA_FILE
+                  value: /copy/ca.crt
+                - name: S3_ENDPOINT
+                  value: {{ $.Values.map.rendererCopy.endpoint | quote }}
+                - name: S3_REGION
+                  value: {{ $.Values.map.rendererCopy.region | quote }}
+                - name: S3_BUCKET
+                  value: {{ $.Values.map.rendererCopy.bucket | quote }}
+                - name: S3_OBJECT
+                  value: {{ $.Values.map.rendererCopy.object | quote }}
+                {{- if eq $mode "restore" }}
+                - name: TOOLS_DIR
+                  value: /data/tools/unmined
+                - name: MAX_RUN_SECONDS
+                  value: {{ $maxRunSeconds | quote }}
+                {{- end }}
+                {{- range $env, $key := dict "AWS_ACCESS_KEY_ID" "access_key" "AWS_SECRET_ACCESS_KEY" "secret_key" }}
+                - name: {{ $env }}
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $name }}-copy
+                      key: {{ $key }}
+                {{- end }}
+              resources:
+                {{- toYaml $.Values.map.rendererCopy.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: copy
+                  mountPath: /copy
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                {{- if eq $mode "restore" }}
+                # The renderer builds only: tiles and the world mirror are
+                # out of reach.
+                - name: data
+                  mountPath: /data/tools/unmined
+                  subPath: tools/unmined
+                {{- end }}
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ $name }}-copy
+            - name: copy
+              configMap:
+                name: {{ $name }}-copy
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            - name: tmp
+              emptyDir:
+                sizeLimit: 512Mi
+            {{- if eq $mode "restore" }}
+            - name: data
+              persistentVolumeClaim:
+                claimName: {{ include "map.name" $ }}
+            {{- end }}
+{{- end }}
+{{- end }}
