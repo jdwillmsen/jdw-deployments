@@ -98,17 +98,26 @@ next census reported 51,357 of 153,058 chunks missing.
 
 **If only the archive size fell.** `JdwillmsenMinecraftWorldArchiveShrank`
 reads bytes, so check what left before calling it loss or compaction. Suspend
-the backup first either way.
+the backup first either way. Both searches are in Grafana's Explore, and Loki
+keeps 14 days.
 
-- Signs of loss: `Corruption: N missing files` in the server's log, or an `fsck`
-  that recovered a journal in the iSCSI CSI node plugin's log
-  (`{namespace="democratic-csi"} |= "fsck"` in Loki). The driver runs `fsck` when
-  it mounts the volume, so look back to the server pod's last move or restart.
+- Signs of loss: `Corruption: N missing files` in the server's log, or a volume
+  repair. The CSI driver's lines are in the `Loki` datasource (tenant
+  `platform`), not `jdwillmsen Loki`:
+  ```logql
+  {namespace="democratic-csi", container="csi-driver"} |~ "fsck|recovering journal|errors corrected"
+  ```
+  Every mount logs `fsck <device> -- -f -p`, which means nothing by itself. The
+  driver does not log what a clean `fsck` found; a repair fails that mount
+  attempt, so read the errors around it. A mount happens when the server pod
+  moves or restarts.
 - To tell it from compaction, compare the save-time file lists of the two
-  backups. The server prints each on the line after `Data saved. Files are now
-  ready to be copied.`, as `file:length` pairs. Search Loki for `.ldb:` in
-  `jdwillmsen-prd` around 04:00 UTC on both nights; the map's census prints the
-  same lists all day.
+  backups. In `jdwillmsen Loki`, take the line from the 04:00 UTC run on each
+  night (the map's census prints the same kind of list all day):
+  ```logql
+  {namespace="jdwillmsen-prd"} |= ".ldb:"
+  ```
+  Each is one long line of `file:length` pairs.
   - Compaction: `.ldb` tables go and come back under new names, at about the same
     total size, and the `MANIFEST` grows. A backup caught mid-merge holds both
     generations, so it is the earlier archive that was large.
