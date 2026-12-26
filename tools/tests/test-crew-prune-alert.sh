@@ -48,6 +48,7 @@ tests:
           - exp_labels:
               severity: warning
               namespace: jdwillmsen-prd
+              tenant: jdwillmsen
               table: event
             exp_annotations:
               summary: crew-control retention prune is failing

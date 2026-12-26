@@ -46,6 +46,7 @@ tests:
           - exp_labels:
               severity: warning
               namespace: jdwillmsen-prd
+              tenant: jdwillmsen
             exp_annotations:
               summary: crew-control is refusing the unit registry
               description: >-
@@ -74,6 +75,7 @@ tests:
           - exp_labels:
               severity: warning
               namespace: jdwillmsen-prd
+              tenant: jdwillmsen
             exp_annotations:
               summary: crew-control has not read its unit history
               description: >-
