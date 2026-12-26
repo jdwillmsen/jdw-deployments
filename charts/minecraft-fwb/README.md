@@ -96,6 +96,24 @@ takes over. Measured in the local test rig: 3 of 5 table files deleted left the
 census failing; after LevelDB's recovery — the server's own "Trying repair" — the
 next census reported 51,357 of 153,058 chunks missing.
 
+**If only the archive size fell.** `JdwillmsenMinecraftWorldArchiveShrank`
+reads bytes, so check what left before calling it loss or compaction. Suspend
+the backup first either way.
+
+- Signs of loss: `Corruption: N missing files` in the server's log, or an `fsck`
+  that recovered a journal in the iSCSI CSI node plugin's log
+  (`{namespace="democratic-csi"} |= "fsck"` in Loki). The driver runs `fsck` when
+  it mounts the volume, so look back to the server pod's last move or restart.
+- To tell it from compaction, compare the save-time file lists of the two
+  backups. The server prints each on the line after `Data saved. Files are now
+  ready to be copied.`, as `file:length` pairs. Search Loki for `.ldb:` in
+  `jdwillmsen-prd` around 04:00 UTC on both nights; the map's census prints the
+  same lists all day.
+  - Compaction: `.ldb` tables go and come back under new names, at about the same
+    total size, and the `MANIFEST` grows. A backup caught mid-merge holds both
+    generations, so it is the earlier archive that was large.
+  - Loss: tables go and nothing replaces them.
+
 **Then restore.** There are two sources to restore from, and the map's is
 usually the better one:
 
