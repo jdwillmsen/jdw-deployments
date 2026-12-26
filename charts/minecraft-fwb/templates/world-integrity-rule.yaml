@@ -221,27 +221,41 @@ spec:
           # max rather than min or avg: a played-in world grows, so of two
           # overlapping reports the larger is the honest one, and a baseline
           # that errs upward tightens the threshold instead of loosening it.
+          # Size and state are matched within one exporter pod. While a rollout
+          # has two running, taking the maximum of each across pods lets one
+          # pod's size or state vouch for the other's. The baseline stays
+          # across pods, and the outer max drops the pod labels, so the alert
+          # keeps its identity and its `for:` clock when the exporter moves.
+          #
+          # This relies on the exporter serving a zero size whenever it serves
+          # state 0, which is what makes a per-pod match fire in every case
+          # the cross-pod one did.
+          #
           # The difference comes first so that the alert's value is the number of
           # bytes short of the median, which grows with the loss; the comparison
           # after it only decides whether to fire.
           expr: |
-            (
-              max by (namespace, backup_job, artifact) (
-                quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
+            max by (namespace, backup_job, artifact) (
+              (
+                  max by (namespace, backup_job, artifact) (
+                    quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
+                  )
+                    - on (namespace, backup_job, artifact) group_right
+                  backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}
               )
-                -
-              max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+              and on (namespace, backup_job, artifact, instance, pod)
+              (
+                backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}
+                  < on (namespace, backup_job, artifact) group_left
+                  max by (namespace, backup_job, artifact) (
+                    quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
+                  ) * {{ .Values.worldIntegrity.archive.tolerance }}
+              )
+              and on (namespace, backup_job, artifact, instance, pod)
+                (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"} > 0)
+              and on (namespace, backup_job, artifact, instance, pod)
+                (backup_state_reported{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"} == 1)
             )
-            and
-              max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
-                <
-              max by (namespace, backup_job, artifact) (
-                quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
-              ) * {{ .Values.worldIntegrity.archive.tolerance }}
-            and
-              max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}) > 0
-            and
-              max by (namespace, backup_job, artifact) (backup_state_reported{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}) == 1
           for: {{ .Values.worldIntegrity.archive.for }}
           labels:
             severity: critical
