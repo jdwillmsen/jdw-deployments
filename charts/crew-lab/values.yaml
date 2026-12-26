@@ -747,6 +747,11 @@ crew:
     pruneAlert:
       enabled: true
       for: 2h
+    # Warns when event history stays in memory because the database is away,
+    # and when events are lost for good.
+    eventStoreAlert:
+      enabled: true
+      for: 10m
     # Warns when crew-control keeps refusing the unit registry, or cannot read
     # its lifecycle history. Each gauge needs a crew-control image that exports
     # it; until then that rule cannot fire.
