@@ -1339,10 +1339,14 @@ Tested by `tools/tests/test-backup-offsite.sh` (needs docker).
 
 ## Tests
 
+An alert below `critical` needs `tenant: jdwillmsen`, or it reaches the AI-SRE
+relay and not Discord.
+
 ```bash
 tools/tests/test-world-integrity-alerts.sh   # promtool unit tests for the rules above
 tools/tests/test-tick-rate-alerts.sh
 tools/tests/test-join-probe-alerts.sh        # the join probe's alerts: stuck, unjoinable, restarting, gone
+tools/tests/test-fwb-alert-tenant.sh         # every alert below critical carries the label that reaches Discord
 tools/tests/test-deploy-announce.sh          # the deploy-announce hook's decisions and digests
 tools/tests/test-map.sh                      # the map's exposure, the pack's init step, the map and live alerts, the browser checks
 tools/tests/test-map-admin.sh                # the map's admin alerts and their Loki copy

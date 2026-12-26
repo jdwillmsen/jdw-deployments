@@ -1080,6 +1080,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
               dimension: overworld
             exp_annotations:
@@ -1101,6 +1102,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
               dimension: overworld
             exp_annotations:
@@ -1168,6 +1170,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map is not keeping its daily history"
@@ -1220,6 +1223,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map's history volume is filling up"
@@ -1251,6 +1255,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map's history volume will be full within 60 days"
@@ -1297,6 +1302,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
               result: failed
             exp_annotations:
@@ -1338,6 +1344,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map's live players and mobs have stopped updating"
@@ -1437,6 +1444,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map's live players and mobs have stopped updating"
@@ -1456,6 +1464,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map's live layer has no data"
@@ -1480,6 +1489,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map's live layer has no data"
@@ -1506,6 +1516,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The Minecraft FWB map's live layer has no data"
@@ -1648,6 +1659,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: The Minecraft FWB map failed its browser checks
@@ -1664,6 +1676,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: The Minecraft FWB map failed its browser checks
@@ -1706,6 +1719,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: The Minecraft FWB map failed its browser checks
@@ -1744,6 +1758,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: The Minecraft FWB map's browser checks have stopped running
@@ -1776,6 +1791,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
               cronjob: minecraft-fwb-map-checks
             exp_annotations:
@@ -1803,6 +1819,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: The Minecraft FWB map refused an exchange for a service session
@@ -1842,6 +1859,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
               source: loopback
             exp_annotations:
@@ -1869,6 +1887,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: More service sessions for the Minecraft FWB map are being issued than its checks ask for

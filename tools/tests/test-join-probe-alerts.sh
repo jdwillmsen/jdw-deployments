@@ -202,6 +202,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB join probe is not reporting"

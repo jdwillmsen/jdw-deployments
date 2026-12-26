@@ -81,6 +81,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB is running below 17 TPS"
@@ -104,6 +105,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB tick rate is not being measured"
@@ -135,6 +137,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB tick rate is not being measured"
@@ -192,6 +195,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Minecraft FWB is running below 17 TPS"

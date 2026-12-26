@@ -233,6 +233,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft FWB agent has not re-established its session
             description: >-
@@ -250,6 +251,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft FWB join probe is not reporting
             description: >-

@@ -186,6 +186,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft FWB world chunks are not being counted
             description: >-
@@ -353,6 +354,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft world backup retention is held ({{ "{{ $labels.reason }}" }})
             description: >-
@@ -374,6 +376,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft world backup retention failed
             description: >-
@@ -401,6 +404,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft world backup claim is nearly full
             description: >-

@@ -260,6 +260,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft FWB census counts are stale
             description: >-
@@ -280,6 +281,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft FWB census has never published counts
             description: >-
