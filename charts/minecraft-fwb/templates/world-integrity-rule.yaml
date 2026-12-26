@@ -221,6 +221,22 @@ spec:
           # max rather than min or avg: a played-in world grows, so of two
           # overlapping reports the larger is the honest one, and a baseline
           # that errs upward tightens the threshold instead of loosening it.
+          # Why 0.98: across the healthy archives measured, the newest read
+          # 1.0000 to 1.0394 of the week's median and a compaction read 1.0111,
+          # while the one real loss read 0.9453. Two percent sits well clear of
+          # both sides.
+          #
+          # Rejected: requiring the shrink to last two archives, which would
+          # have missed the real loss, present in only one; and publishing
+          # table counts and manifest size from the backup job's save-time file
+          # list, which would work but needs new parsing to maintain for cases
+          # the size alone already separates.
+          #
+          # quantile_over_time counts samples, not archives, so an archive held
+          # for days by missed backups weighs as several. That is left as it
+          # is: a world grows, so a stall sits at the top of the window, raises
+          # the median and tightens the threshold.
+          #
           # Size and state are matched within one exporter pod. While a rollout
           # has two running, taking the maximum of each across pods lets one
           # pod's size or state vouch for the other's. The baseline stays
