@@ -2653,6 +2653,28 @@ map:
     # JdwillmsenMinecraftVolumeNearFull is the signal to expand it.
     size: 10Gi
 
+  # The private copy of the renderer build the map used before its pin moved,
+  # for a volume that has lost that build. See README, "Going back to the
+  # earlier renderer". Neither job runs by itself.
+  rendererCopy:
+    enabled: true
+    # The kv document the owner's key script writes: the key, and where the
+    # copy is. None of it is in this repository.
+    vaultKey: minecraft-fwb-map-renderer
+    # What the copy must hash to. Checked before anything is written.
+    archiveSha256: "c031bd893b5bdb549cc99414f23ba3ec1948c38eca5341794bb335fcc2f1e7de"
+    # The pin of map 1.59.2, which is the directory it looks the build up in.
+    buildSha256: "a47ec942a6d4a0f2e68323ed6c4da3221fe9d09353c2132188042776f96e47d7"
+    # Pinned by digest: it holds a credential and can write the map's volume.
+    image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
   resources:
     requests:
       cpu: 100m
