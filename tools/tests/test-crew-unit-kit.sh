@@ -42,17 +42,17 @@ pack_id = manifest["header"]["uuid"]
 
 equip = cm["equip.mcfunction"]
 for name in ('Agate', 'Basalt', 'Cobble', 'Dusty', 'Ember', 'Flint', 'Gravel', 'Hazel', 'Ingot', 'Jasper', 'Kettle', 'Loam', 'Marble', 'Nugget', 'Onyx'):
-    assert all(equip.count(f'name="{name}",hasitem={{item=iron_{p}') == 1 for p in ('sword', 'helmet', 'chestplate', 'leggings', 'boots')), name
+    assert all(equip.count(f'name="{name}",tag=!crew_draining,hasitem={{item=iron_{p}') == 1 for p in ('sword', 'helmet', 'chestplate', 'leggings', 'boots')), name
 
 # Hard-mode units get no gear but their work tool, and that only where the plot
 # tp applies: given in the yard it would replace a tool lost there.
 for name, tool in (('Pebble', 'iron_pickaxe'), ('Quartz', 'iron_axe')):
-    got = [l.strip() for l in equip.splitlines() if f'name="{name}",' in l and 'hasitem' in l]
-    assert got == [f'execute as @a[name="{name}",x=0,y=64,z=-400,r=200,hasitem={{item={tool},quantity=0}},tag=!kitted] run replaceitem entity @s slot.hotbar 0 {tool} 1'], (name, got)
-    assert f'name="{name}",x=0,y=64,z=-400,r=200]' in equip, name
+    got = [l.strip() for l in equip.splitlines() if f'name="{name}",tag=!crew_draining,' in l and 'hasitem' in l]
+    assert got == [f'execute as @a[name="{name}",tag=!crew_draining,x=0,y=64,z=-400,r=200,hasitem={{item={tool},quantity=0}},tag=!kitted] run replaceitem entity @s slot.hotbar 0 {tool} 1'], (name, got)
+    assert f'name="{name}",tag=!crew_draining,x=0,y=64,z=-400,r=200]' in equip, name
     lines = [l.strip() for l in equip.splitlines()]
-    grant = next(i for i, l in enumerate(lines) if f'name="{name}",x=0' in l and 'hasitem' in l)
-    tp = next(i for i, l in enumerate(lines) if f'name="{name}",x=0' in l and ' run tp ' in l)
+    grant = next(i for i, l in enumerate(lines) if f'name="{name}",tag=!crew_draining,x=0' in l and 'hasitem' in l)
+    tp = next(i for i, l in enumerate(lines) if f'name="{name}",tag=!crew_draining,x=0' in l and ' run tp ' in l)
     assert grant < tp, name
 
 # Hard-mode units are handed no bread: it is stocked in their own first chest,
@@ -78,10 +78,10 @@ role_pieces = {"vanguard": [("shield", "slot.weapon.offhand")], "duelist": [],
                "ranger": [("bow", "slot.weapon.mainhand"), ("arrow", "slot.weapon.offhand")]}
 for name, role in squad_kit.items():
     got = [l.strip() for l in equip.splitlines() if f'name="{name}"' in l]
-    want = [f'scoreboard players add @a[name="{name}"] kitwait 0',
-            f'scoreboard players remove @a[name="{name}",scores={{kitwait=1..}}] kitwait 1']
+    want = [f'scoreboard players add @a[name="{name}",tag=!crew_draining] kitwait 0',
+            f'scoreboard players remove @a[name="{name}",tag=!crew_draining,scores={{kitwait=1..}}] kitwait 1']
     def gated(item, slot, have, event, wait):
-        sel = (f'@a[name="{name}",scores={{kitwait=..0}},hasitem=[{{item={item},quantity={have}}},'
+        sel = (f'@a[name="{name}",tag=!crew_draining,scores={{kitwait=..0}},hasitem=[{{item={item},quantity={have}}},'
                f'{{item={item},location={slot},quantity=0}}]]')
         at = " at @s" if event == "refit" else ""
         return [f'execute as {sel}{at} run scriptevent kits:{event} Legendary {role.title()}',
@@ -90,9 +90,9 @@ for name, role in squad_kit.items():
         want += gated(item, slot, "0", "refit", 8)
     for item, slot in armour:
         want += gated(item, slot, "1..", "warrior", 4)
-    want.append(f'execute as @a[name="{name}",scores={{kitwait=..0}}] run scriptevent kits:shed Legendary {role.title()}')
-    want += [f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run give @s golden_apple 16',
-             f'execute as @a[name="{name}",scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run scoreboard players set @s kitwait 8']
+    want.append(f'execute as @a[name="{name}",tag=!crew_draining,scores={{kitwait=..0}}] run scriptevent kits:shed Legendary {role.title()}')
+    want += [f'execute as @a[name="{name}",tag=!crew_draining,scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run give @s golden_apple 16',
+             f'execute as @a[name="{name}",tag=!crew_draining,scores={{kitwait=..0}},hasitem={{item=golden_apple,quantity=0}}] run scoreboard players set @s kitwait 8']
     assert got == want, (name, got)
     assert f'name="{name}"' not in restock, name
 # Every hand-out is gated on the cooldown, so a slow pickup or a full inventory
@@ -108,9 +108,9 @@ assert "diamond_" not in equip and "replaceitem entity @s slot.weapon.offhand" n
 # Only the mender is moved, to the arena home, when it joins near the hub.
 for name in ("Umber", "Vein"):
     got = [l.strip() for l in equip.splitlines() if f'name="{name}"' in l]
-    want = [f'execute as @a[name="{name}",m=!creative,tag=!kit_survival] run gamemode creative @s']
+    want = [f'execute as @a[name="{name}",tag=!crew_draining,m=!creative,tag=!kit_survival] run gamemode creative @s']
     if name == "Umber":
-        want.append('execute as @a[name="Umber",x=0,y=64,z=-400,r=200] run tp @s -300 66 -758')
+        want.append('execute as @a[name="Umber",tag=!crew_draining,x=0,y=64,z=-400,r=200] run tp @s -300 66 -758')
     assert got == want, (name, got)
     assert f'name="{name}"' not in restock, name
 
@@ -206,6 +206,19 @@ assert "run function kits/" not in equip
 assert 'runCommand(`function kits/${owner.split(" ")[1].toLowerCase()}/t5`)' in cm["main.js"]
 assert "MOB_GEAR" in cm["main.js"] and "EquipmentSlot.Head" in cm["main.js"]
 
+# A draining unit is giving its gear up, so no command reaches a unit without
+# asking. A new line that leaves the tag out fails here.
+for line in (equip + "\n" + restock).splitlines():
+    line = line.strip()
+    if not line or line.startswith("#"):
+        continue
+    selectors = re.findall(r"@[aepr](?![A-Za-z])", line)
+    if "restock" != line and (selectors or re.search(r"\b(tp|give|replaceitem entity|gamemode|function|scriptevent)\b", line)):
+        if "unless entity @a[name=" in line:
+            continue
+        assert re.match(r'(execute as|scoreboard players (add|remove)) @a\[name="[^"]+",tag=!crew_draining[],]', line), line
+        assert len(selectors) == 1, line
+
 assert any(v["name"] == "unit-kit" and v["configMap"]["name"] == "crew-lab-unit-kit" for v in sts["volumes"])
 PY
 
@@ -275,8 +288,9 @@ docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "crew-lab-unit-kit")["data"]
 print("""let handler;
 const signal = { subscribe() {} };
-const world = { afterEvents: { playerSpawn: signal, entitySpawn: signal }, getPlayers: () => [] };
+const world = { afterEvents: { playerSpawn: signal, entitySpawn: signal, playerEmote: signal }, getPlayers: () => [] };
 const system = {
+  currentTick: 0,
   afterEvents: { scriptEventReceive: { subscribe(f) { handler = f; } } },
   runTimeout: (f) => f(),
   runInterval() {},
@@ -298,6 +312,7 @@ const equippable = { getEquipment: (s) => worn[s], setEquipment: (s, v) => (worn
 const player = {
   typeId: "minecraft:player",
   isValid: true,
+  hasTag: () => false,
   getComponent: (c) => (c === "inventory" ? { container: inventory } : equippable),
 };
 handler({ id: "kits:warrior", message: "Legendary Duelist", sourceEntity: player });
@@ -402,4 +417,68 @@ for (const [name, typeId, loads] of [
 PY
 node "$work/main.mjs" || fail "a warrior does not shed another role's kit"
 
+python3 - "$work/rendered.yaml" > "$work/drain.mjs" <<'PY'
+import re, sys, yaml
+
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+script = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "crew-lab-unit-kit")["data"]["main.js"]
+events = sorted(set(re.findall(r'"(kits:\w+)"', script)))
+assert len(events) >= 6, events
+print("""const handlers = {}, intervals = [], later = [];
+const hook = (name) => ({ subscribe(f) { handlers[name] = f; } });
+const players = [];
+const system = { currentTick: 0, afterEvents: { scriptEventReceive: hook("event") },
+  runTimeout: (f) => later.push(f), runInterval: (f) => intervals.push(f) };
+const world = { afterEvents: { playerSpawn: hook("spawn"), entitySpawn: hook("entity"), playerEmote: hook("emote") },
+  getPlayers: (q) => players.filter((p) => (!q?.name || p.name === q.name) && (q?.tags ?? []).every((t) => p.hasTag(t))) };
+const EquipmentSlot = { Head: "Head", Chest: "Chest", Legs: "Legs", Feet: "Feet", Body: "Body", Offhand: "Offhand" };""")
+print("\n".join(l for l in script.splitlines() if not l.startswith("import ")))
+print("const EVENTS = %s;" % events)
+print("""
+const fail = (why) => { console.error(why); process.exit(1); };
+let touched = [];
+const unit = (name) => {
+  const tags = new Set();
+  const self = { id: name, name, typeId: "minecraft:player", isValid: true, hasTag: (t) => tags.has(t),
+    addTag: (t) => tags.add(t), removeTag: (t) => tags.delete(t) };
+  const p = new Proxy(self, { get(o, k) { if (k in o) return o[k]; touched.push(String(k)); throw new Error("touched"); } });
+  players.push(p);
+  return p;
+};
+const drainTick = (n) => { system.currentTick += n; for (const f of intervals) { try { f(); } catch {} } };
+const send = (p, id) => {
+  touched = []; later.length = 0;
+  try { handlers.event({ id, message: "Legendary Vanguard", sourceEntity: p }); } catch {}
+  for (const f of later.splice(0)) { try { f(); } catch {} }
+  return touched.length;
+};
+const [name] = UNITS;
+const p = unit(name), person = unit("Somebody");
+handlers.emote({ player: person, personaPieceId: DRAIN_EMOTE });
+if (person.hasTag("crew_draining")) fail("a person's wave stopped their kit");
+handlers.emote({ player: p, personaPieceId: "another" });
+if (p.hasTag("crew_draining")) fail("any emote counts");
+handlers.emote({ player: p, personaPieceId: DRAIN_EMOTE });
+if (!p.hasTag("crew_draining")) fail("a unit's wave did not mark it");
+for (const id of EVENTS) if (send(p, id)) fail(id + " reached a draining unit: " + touched);
+
+// A wait that began before the drain gives up too.
+p.removeTag("crew_draining");
+later.length = 0; touched = [];
+handlers.event({ id: "kits:arrange", message: "x", sourceEntity: p });
+handlers.event({ id: "kits:warrior", message: "Legendary Vanguard", sourceEntity: p });
+handlers.emote({ player: p, personaPieceId: DRAIN_EMOTE });
+for (const f of later.splice(0)) f();
+if (touched.length) fail("a delayed hand-out reached a draining unit: " + touched);
+
+drainTick(199);
+if (!p.hasTag("crew_draining")) fail("stood up again too soon");
+drainTick(1);
+if (p.hasTag("crew_draining")) fail("still marked 10 s after the last wave");
+p.addTag("crew_draining");
+drainTick(20); drainTick(200);
+if (p.hasTag("crew_draining")) fail("a tag left by a restart never expired");
+""")
+PY
+node "$work/drain.mjs" || fail "the pack does not leave a draining unit alone"
 echo "PASS: unit kit renders as expected"

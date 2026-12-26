@@ -278,6 +278,15 @@ player list cannot be read, the job fails, the sync fails and nothing is
 restarted; run the sync again once the lab is empty. Set
 `unitKitGate.enabled=false` to skip the check.
 
+### Draining units
+
+A unit being drained hands its gear into the return chests, so the pack must
+hand nothing back. crew plays the waving emote every 2 s while it drains; the
+script tags that unit `crew_draining` and drops the tag 10 s after the last
+wave. Every `equip` selector and script hand-out skips tagged players, and the
+chart test fails for a new one that does not. Only units listed in
+`crew.units` count, so a player waving changes nothing.
+
 ## Wildlife packs
 
 The wildlife add-on packs (behavior and resource) are installed by the
