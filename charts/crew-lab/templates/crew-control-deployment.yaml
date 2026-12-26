@@ -102,6 +102,10 @@ spec:
                   name: {{ .Values.crew.control.workTokenSecretName }}
                   key: token
                   optional: true
+            {{- if .Values.crew.control.unitTokens.controller }}
+            - name: UNIT_KEYS_DIR
+              value: /unit-keys
+            {{- end }}
             {{- with .Values.crew.control.database }}
             {{- if .enabled }}
             - name: PG_HOST
@@ -151,6 +155,11 @@ spec:
             - name: registry
               mountPath: /registry
               readOnly: true
+            {{- if .Values.crew.control.unitTokens.controller }}
+            - name: unit-keys
+              mountPath: /unit-keys
+              readOnly: true
+            {{- end }}
             {{- if .Values.crew.control.xbox.enabled }}
             - name: xbox
               mountPath: /xbox
@@ -178,6 +187,15 @@ spec:
           secret:
             secretName: {{ .Values.crew.control.invitesSecretName }}
             optional: true
+        {{- if .Values.crew.control.unitTokens.controller }}
+        # The keys every unit token derives from. Optional so that a lost
+        # Secret leaves the console up on the shared token.
+        - name: unit-keys
+          secret:
+            secretName: {{ .Values.crew.control.unitTokens.keysSecretName }}
+            defaultMode: 0440
+            optional: true
+        {{- end }}
         {{- if .Values.crew.control.xbox.enabled }}
         # Optional so a missing Secret fails crew-control's own check, which
         # names the variable, instead of leaving the pod in ContainerCreating.
