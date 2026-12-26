@@ -444,10 +444,14 @@ change does the same until the units have restarted.
 then it runs on the shared token and `status` shows it has none.
 
 **Rotating**: `rotate` adds the new keys beside the old, restarts crew-control
-and rewrites the tokens. Restart units at any pace, then `finish`. If `rotate`
+and rewrites the tokens. Restart units at any pace, then `finish`. Before `finish`, check crew-control's
+logs: no unit's latest `unit_token_kind` may read `unit_previous`. A node that
+lost the API server can hand a new pod the old Secret, which the pod's age does
+not show. If `rotate`
 stops part way, the old keys are still accepted: restart crew-control if it has
 not restarted, run `sync`, restart the units, then `finish`, which refuses while
-any token is not from the current key.
+any token is not from the current key. If `finish` stops after changing the keys,
+crew-control accepts the old ones until it restarts: run `finish` again.
 
 A token lasts as long as its unit is declared and the key is held: a stopped or
 retiring unit keeps a working one, and a reused id gets the same token again.

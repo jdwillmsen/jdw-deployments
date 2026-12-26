@@ -35,6 +35,7 @@ BEFORE = "crew.jdwillmsen.com/pods-before"
 CONTROL_PODS = "app=crew-control"
 UNIT_PODS = "app.kubernetes.io/component=crew"
 RECOVER = "restart crew-control if it has not restarted, run sync, restart the units, then finish"
+OLD_KEYS_HELD = "restart crew-control; until it restarts it still accepts the old keys"
 
 hidden = []
 
@@ -86,7 +87,7 @@ class Secret:
         self.data = {k: base64.b64decode(v).decode().strip() for k, v in (found or {}).get("data", {}).items()}
         hidden.extend(v for v in self.data.values() if v)
 
-    def write(self, data, pods):
+    def write(self, data, pods, then):
         """Writes data, then notes which of the pods its readers run in existed."""
         # Left alone when nothing changes, so that units already restarted
         # onto these values are not asked to restart again.
@@ -104,13 +105,14 @@ class Secret:
         # `kubectl describe` shows.
         verb = "replace" if self.exists else "create"
         self.cluster.run(verb, "-f", "-", stdin=json.dumps(manifest))
-        self.note(pods)
+        self.note(pods, then)
 
-    def note(self, pods):
+    def note(self, pods, then=""):
         # Listed after the write, so a pod that might have read the old
         # values is always among them.
         uids = ",".join(sorted(p["metadata"]["uid"] for p in self.cluster.pods(pods)))
-        self.cluster.run("annotate", "secret", self.name, "--overwrite", "%s=%s" % (BEFORE, uids))
+        hint = then and "%s was written, but not the record of which pods are older. Then: %s" % (self.name, then)
+        self.cluster.run("annotate", "secret", self.name, "--overwrite", "%s=%s" % (BEFORE, uids), hint=hint)
         self.read()
 
     def stale(self, pods):
@@ -162,6 +164,11 @@ def trainer_tokens(keys, worlds):
     return {w: token(keys.data[w], w, TRAINER) for w in worlds}
 
 
+def control_behind(cluster, keys):
+    """Whether crew-control may still hold keys from before the last change."""
+    return deployment_reads(cluster, "crew-control", "UNIT_KEYS_DIR") and bool(keys.stale(CONTROL_PODS))
+
+
 def sync(cluster):
     worlds, units = declared(cluster)
     keys = Secret(cluster, KEYS_SECRET)
@@ -170,11 +177,10 @@ def sync(cluster):
         die("no key for %s: run init" % ", ".join(missing))
     # A unit restarting with a token crew-control cannot yet check would be shut
     # out, so the controller has to have started since the keys were written.
-    if deployment_reads(cluster, "crew-control", "UNIT_KEYS_DIR"):
-        if keys.stale(CONTROL_PODS):
-            die("crew-control has not restarted since the keys changed: restart it, then run sync")
-    Secret(cluster, TOKENS_SECRET).write(unit_tokens(keys, units), UNIT_PODS)
-    Secret(cluster, TRAINER_SECRET).write(trainer_tokens(keys, worlds), UNIT_PODS)
+    if control_behind(cluster, keys):
+        die("crew-control has not restarted since the keys changed: restart it, then run sync")
+    Secret(cluster, TOKENS_SECRET).write(unit_tokens(keys, units), UNIT_PODS, "run sync again")
+    Secret(cluster, TRAINER_SECRET).write(trainer_tokens(keys, worlds), UNIT_PODS, "run sync again")
     print("tokens written for %d units in %s, and a trainer token per world." % (len(units), ", ".join(worlds)))
 
 
@@ -185,7 +191,8 @@ def init(cluster):
     if not missing:
         die("every world already has a key: run sync to make the tokens, as after an interrupted init, "
             "or rotate to replace a key")
-    keys.write({**keys.data, **{w: secrets.token_hex(32) for w in missing}}, CONTROL_PODS)
+    keys.write({**keys.data, **{w: secrets.token_hex(32) for w in missing}}, CONTROL_PODS,
+               "restart crew-control, then run sync")
     print("made a key for %s." % ", ".join(missing))
     restart_control(cluster, "restart crew-control if it has not restarted, then run sync")
     sync(cluster)
@@ -201,7 +208,7 @@ def rotate(cluster):
     data = dict(keys.data)
     for w in worlds:
         data[w + PREVIOUS], data[w] = data[w], secrets.token_hex(32)
-    keys.write(data, CONTROL_PODS)
+    keys.write(data, CONTROL_PODS, RECOVER)
     print("new keys for %s; the old ones are still accepted." % ", ".join(worlds))
     restart_control(cluster, RECOVER)
     sync(cluster)
@@ -214,7 +221,13 @@ def finish(cluster):
     worlds, units = declared(cluster)
     keys = Secret(cluster, KEYS_SECRET)
     if not any(k.endswith(PREVIOUS) for k in keys.data):
-        die("no rotation is under way")
+        # A finish cut off after the keys changed is completed here.
+        if not control_behind(cluster, keys):
+            die("no rotation is under way")
+        print("the old keys are gone from the Secret, but crew-control has not restarted since.")
+        restart_control(cluster, OLD_KEYS_HELD)
+        print("the old keys are no longer accepted.")
+        return
     missing = [w for w in worlds if w not in keys.data]
     if missing:
         die("no key for %s: run init" % ", ".join(missing))
@@ -234,8 +247,8 @@ def finish(cluster):
     )
     if stale:
         die("still running on an old token, restart these first: " + ", ".join(stale))
-    keys.write({k: v for k, v in keys.data.items() if not k.endswith(PREVIOUS)}, CONTROL_PODS)
-    restart_control(cluster, "nothing else: the old keys are already gone from the Secret")
+    keys.write({k: v for k, v in keys.data.items() if not k.endswith(PREVIOUS)}, CONTROL_PODS, OLD_KEYS_HELD)
+    restart_control(cluster, OLD_KEYS_HELD)
     print("the old keys are no longer accepted.")
 
 
@@ -245,6 +258,12 @@ def status(cluster):
     for w in worlds:
         state = "no key" if w not in keys.data else "rotating" if w + PREVIOUS in keys.data else "one key"
         print("world %s: %s" % (w, state))
+    # Nothing is written here, so a missing record is reported and not made.
+    if keys.exists and deployment_reads(cluster, "crew-control", "UNIT_KEYS_DIR"):
+        if keys.before is None:
+            print("crew-control: no record of whether it has restarted since the keys changed")
+        elif keys.stale(CONTROL_PODS):
+            print("crew-control: not restarted since the keys changed, so it still holds the earlier ones")
     for u, w in units.items():
         held = tokens.data.get(u)
         if held is None:
@@ -261,7 +280,9 @@ def status(cluster):
 def confirm(command, context, namespace):
     print("%s writes Secrets in context %s, namespace %s." % (command, context, namespace))
     print("Type yes to go on: ", end="", flush=True)
-    if sys.stdin.readline().strip() != "yes":
+    # A closed standard input leaves no stream at all.
+    answer = sys.stdin.readline() if sys.stdin else ""
+    if answer.strip() != "yes":
         die("nothing was changed")
 
 
