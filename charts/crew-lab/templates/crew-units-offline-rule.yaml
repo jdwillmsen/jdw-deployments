@@ -27,6 +27,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Most crew units are offline
             description: >-
