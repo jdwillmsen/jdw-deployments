@@ -1,9 +1,10 @@
 #!/bin/bash
-# Fetches the private copy of the map's earlier renderer build. MODE=check
-# proves it can be fetched and unpacked, and writes nothing that outlives the
-# pod. MODE=restore puts it back on the map's volume, where the map finds it.
+# Fetches the map's earlier renderer build from the configured store.
+# MODE=check proves it can be fetched and unpacked, and writes nothing that
+# outlives the pod. MODE=restore puts it back on the map's volume.
 #
-# It never deletes anything it did not create: a damaged install is moved aside.
+# It deletes only staging directories of its own: a damaged install is moved
+# aside.
 set -euo pipefail
 set +x
 umask 022
@@ -31,10 +32,14 @@ aws --endpoint-url "$S3_ENDPOINT" --ca-bundle "${S3_CA_FILE:?}" --region "${S3_R
 got=$(sha256sum "$work/archive.tar.gz" | cut -d' ' -f1)
 [ "$got" = "$ARCHIVE_SHA256" ] || fail "the copy has sha256 $got, not $ARCHIVE_SHA256; nothing was written"
 
+# By mode bits, not by access: a scratch volume may forbid running programs.
+runnable() { [ -f "$1" ] && [ -n "$(find "$1" -perm -u+x)" ]; }
+
 unpack() {
   # The archive holds one directory, whatever it is called.
   tar -xzf "$work/archive.tar.gz" -C "$1" --strip-components=1 --no-same-owner
-  [ -x "$1/unmined-cli" ] || fail "the archive holds no unmined-cli"
+  [ -f "$1/unmined-cli" ] || fail "the archive holds no unmined-cli"
+  runnable "$1/unmined-cli" || fail "unmined-cli in the archive is not executable"
 }
 
 # Whether every file of the archive is in a directory, byte for byte. Files the
@@ -44,7 +49,7 @@ holds() {
   while IFS= read -r -d '' f; do
     cmp -s "$from/$f" "$into/$f" || return 1
   done < <(cd "$from" && find . -type f -print0)
-  [ -x "$into/unmined-cli" ]
+  runnable "$into/unmined-cli"
 }
 
 if [ "$MODE" = check ]; then
@@ -56,8 +61,19 @@ fi
 
 tools=${TOOLS_DIR:?}
 [ -d "$tools" ] || fail "no $tools: this is not a map volume that has installed a renderer"
+# A killed run leaves its staging directory. One older than a run may last is
+# nobody's any more; its name carries when it was made.
+now=$(date +%s)
+for old in "$tools"/.restore-*; do
+  made=${old##*/.restore-}
+  made=${made%%-*}
+  if [[ $made =~ ^[0-9]+$ ]] && [ -d "$old" ] && [ $((now - made)) -gt "${MAX_RUN_SECONDS:?}" ]; then
+    rm -rf "$old"
+    echo "removed what an earlier interrupted run left"
+  fi
+done
 # Neither name is one the map sweeps or picks a build from.
-staging=$(mktemp -d "$tools/.restore-XXXXXX")
+staging=$(mktemp -d "$tools/.restore-$now-XXXXXX")
 chmod 755 "$staging"
 unpack "$staging"
 

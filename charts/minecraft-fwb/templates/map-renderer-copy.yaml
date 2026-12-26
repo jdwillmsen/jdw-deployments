@@ -1,9 +1,10 @@
 {{- if and .Values.map.enabled .Values.map.rendererCopy.enabled }}
 {{- $name := printf "%s-renderer" (include "map.name" .) }}
+{{- $maxRunSeconds := 900 }}
 # The way back to the earlier renderer build when the map's volume no longer
-# holds it and its vendor no longer serves it. The private copy sits in object
-# storage; the key can read that one object. Both jobs are suspended: someone
-# starts one with `kubectl create job --from=cronjob/<name>`.
+# holds it. It is read from the store named in the values with a key that can
+# read that one object. Both jobs are suspended: someone starts one with
+# `kubectl create job --from=cronjob/<name>`.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -56,7 +57,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 900
+      activeDeadlineSeconds: {{ $maxRunSeconds }}
       ttlSecondsAfterFinished: 86400
       template:
         metadata:
@@ -120,6 +121,8 @@ spec:
                 {{- if eq $mode "restore" }}
                 - name: TOOLS_DIR
                   value: /data/tools/unmined
+                - name: MAX_RUN_SECONDS
+                  value: {{ $maxRunSeconds | quote }}
                 {{- end }}
                 {{- range $env, $key := dict "AWS_ACCESS_KEY_ID" "access_key" "AWS_SECRET_ACCESS_KEY" "secret_key" }}
                 - name: {{ $env }}
@@ -140,8 +143,11 @@ spec:
                 - name: tmp
                   mountPath: /tmp
                 {{- if eq $mode "restore" }}
+                # The renderer builds only: tiles and the world mirror are
+                # out of reach.
                 - name: data
-                  mountPath: /data
+                  mountPath: /data/tools/unmined
+                  subPath: tools/unmined
                 {{- end }}
           volumes:
             - name: scripts

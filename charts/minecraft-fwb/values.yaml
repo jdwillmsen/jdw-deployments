@@ -2653,8 +2653,8 @@ map:
     # JdwillmsenMinecraftVolumeNearFull is the signal to expand it.
     size: 10Gi
 
-  # The private copy of the renderer build the map used before its pin moved,
-  # for a volume that has lost that build. See README, "Going back to the
+  # The renderer build the map used before its pin moved, for a volume that has
+  # lost that build. See README, "Going back to the
   # earlier renderer". Neither job runs by itself.
   rendererCopy:
     # Off until the store exists and holds the key: an ExternalSecret with
@@ -2666,8 +2666,8 @@ map:
       name: vault-jdwillmsen
       kind: ClusterSecretStore
     vaultKey: minecraft-fwb-map-renderer
-    # Where the copy is. These and the two checksums are all that changes if it
-    # moves to another S3 server.
+    # Where it is read from. These and the two checksums are all that changes if
+    # it moves to another S3 server.
     endpoint: https://192.168.1.205:9000
     region: us-east-1
     bucket: mcmap-renderer
@@ -2685,7 +2685,7 @@ map:
       Af8EBAMCAQYwCgYIKoZIzj0EAwIDSQAwRgIhALI/fndx0E1kGpOjfOnJgNjbeHNE
       927ggCPcewQowHP9AiEA9iCRX6Ug0APXrVcUiKf8xAmrccYPqYyhCXSV8GMYghw=
       -----END CERTIFICATE-----
-    # What the copy must hash to. Checked before anything is written.
+    # What the archive must hash to. Checked before anything is written.
     archiveSha256: "c031bd893b5bdb549cc99414f23ba3ec1948c38eca5341794bb335fcc2f1e7de"
     # The pin of map 1.59.2, which is the directory it looks the build up in.
     buildSha256: "a47ec942a6d4a0f2e68323ed6c4da3221fe9d09353c2132188042776f96e47d7"

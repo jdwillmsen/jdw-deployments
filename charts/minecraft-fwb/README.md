@@ -592,35 +592,36 @@ to `2` one cycle later.
 ## Going back to the earlier renderer
 
 The map downloads its renderer by sha256 into `tools/unmined/<sha256>/` on its
-volume and keeps every build it has installed. The vendor serves only the
-newest, so a private copy of the earlier build is kept in a bucket, and
-`map.rendererCopy` renders two Jobs that read it. Both come from a suspended
-CronJob and run only when started by hand. Neither one logs the key.
+volume and keeps every build it has installed. For a volume that has lost the
+earlier build, `map.rendererCopy` renders two Jobs that read it from the store
+named in the values. Both come from a suspended CronJob and run only when
+started by hand. Neither one logs the key.
 
 The key can read that one object and nothing else. It is made with the owner's
-approval and kept in Vault; only `access_key` and `secret_key` are there.
+approval and kept in Vault; only `access_key` and `secret_key` are read.
 
 `map.rendererCopy.enabled` is off until the key is stored, because an
 ExternalSecret with nothing to read would mark the whole app Degraded. Turn it
 on in its own change, then run the check.
 
-If the copy moves to another S3 server, change `endpoint`, `region`, `bucket`,
-`object` and `caCert` under `map.rendererCopy` (`archiveSha256` too if the
-archive is packed again), and give the new server a key that can only read that
-object. The Jobs use plain S3 calls and need no other change. The key script's
-MinIO user and policy steps do not carry over to another kind of server.
-`secretStore` names the store the key is read from.
+If the archive moves to another S3 server, change `endpoint`, `region`,
+`bucket`, `object` and `caCert` under `map.rendererCopy` (`archiveSha256` too
+if it is packed again), and give the new server a key that can only read that
+object. The Jobs use plain S3 calls and need no other change. Making the key is
+specific to the kind of server. `secretStore` names the store the key is read
+from.
 
 ```bash
 ns=jdwillmsen-prd
-# Fetches, verifies and unpacks the copy. Mounts no map volume.
-kubectl -n $ns create job --from=cronjob/minecraft-fwb-map-renderer-check renderer-check
+map=jdwillmsen-minecraft-fwb-prd-map
+# Fetches, verifies and unpacks. Mounts no map volume.
+kubectl -n $ns create job --from=cronjob/$map-renderer-check renderer-check
 kubectl -n $ns wait --for=condition=complete job/renderer-check --timeout=15m
 kubectl -n $ns logs job/renderer-check
 
 # Puts the build back on the map volume. Runs beside the map pod, on its node,
 # so the map has to be scaled up.
-kubectl -n $ns create job --from=cronjob/minecraft-fwb-map-renderer-restore renderer-restore
+kubectl -n $ns create job --from=cronjob/$map-renderer-restore renderer-restore
 kubectl -n $ns wait --for=condition=complete job/renderer-restore --timeout=15m
 kubectl -n $ns logs job/renderer-restore
 ```
@@ -634,9 +635,11 @@ snapshot, and picks the build up on its next cycle once restored, with no
 restart. Tiles are kept either way: changed areas are redrawn by the older
 build, and the rest stay as they were.
 
-The restore writes nothing when the installed build already matches the copy.
-A build that differs is renamed to `<sha256>.failed-<time>` and kept. Tiles,
-the world mirror and other builds are not touched.
+The restore writes nothing when the installed build already matches. A build
+that differs is renamed to `<sha256>.failed-<time>` and kept. It mounts only
+`tools/unmined/`. If a run is interrupted, delete the Job and run it again: the
+build may be missing until then, and the next run removes the staging directory
+left behind once it is older than a run may last.
 
 ## Live layer
 
