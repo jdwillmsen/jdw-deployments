@@ -422,6 +422,7 @@ Keys and tokens live in three Secrets that no file here holds a value of:
 
 The owner makes them from their own terminal with `tools/crew-unit-tokens`,
 which prints no value, takes none as an argument and writes none to a file.
+Before writing it names the context and namespace and waits for `yes`.
 
 **Turning it on**, one change at a time, each undone by setting it back:
 
@@ -433,11 +434,25 @@ which prints no value, takes none as an argument and writes none to a file.
    `tools/crew-unit-tokens status` shows who has one, and crew-control logs
    `unit_token_kind` for each unit.
 
+**Turning it off**: set `units` to `false` and let the units restart **before**
+crew-control is rolled back to an older image, loses `controller`, or runs
+without `crew-world-keys`. Otherwise units still showing their own token are
+refused, with no fallback to the shared one. Turning both switches off in one
+change does the same until the units have restarted.
+
 **A new unit**: run `sync` once it is in the registry, then restart it. Until
 then it runs on the shared token and `status` shows it has none.
 
 **Rotating**: `rotate` adds the new keys beside the old, restarts crew-control
-and rewrites the tokens. Restart units at any pace, then `finish`.
+and rewrites the tokens. Restart units at any pace, then `finish`. If `rotate`
+stops part way, the old keys are still accepted: restart crew-control if it has
+not restarted, run `sync`, restart the units, then `finish`, which refuses while
+any token is not from the current key.
+
+A token lasts as long as its unit is declared and the key is held: a stopped or
+retiring unit keeps a working one, and a reused id gets the same token again.
+Until the shared token is removed, a compromised unit pod can still act as any
+unit or as the trainer.
 
 **After a namespace rebuild or a lost Secret**: run `init`, then restart the
 units. A lost key Secret gets new keys, so every token changes; a lost token

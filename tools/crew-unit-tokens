@@ -7,12 +7,13 @@
   rotate  give each world a new key, keeping the old one accepted
   finish  stop accepting the old keys
 
+Every command but status names the context and namespace and asks first.
+
 No key or token is printed, passed as an argument or written to a file: they
 move between this process and kubectl on its standard streams only.
 """
 import argparse
 import base64
-import datetime
 import hashlib
 import hmac
 import json
@@ -27,7 +28,13 @@ TOKENS_SECRET = "crew-unit-tokens"
 TRAINER_SECRET = "crew-trainer-token"
 TRAINER = "_trainer"
 PREVIOUS = ".previous"
-WRITTEN = "crew.jdwillmsen.com/written-at"
+# The pods that existed when a Secret was last written. A pod not listed
+# started afterwards and so read what was written; comparing times would set
+# the owner's clock against the cluster's.
+BEFORE = "crew.jdwillmsen.com/pods-before"
+CONTROL_PODS = "app=crew-control"
+UNIT_PODS = "app.kubernetes.io/component=crew"
+RECOVER = "restart crew-control if it has not restarted, run sync, restart the units, then finish"
 
 hidden = []
 
@@ -49,10 +56,10 @@ class Cluster:
         if context:
             self.base += ["--context", context]
 
-    def run(self, *args, stdin=None):
+    def run(self, *args, stdin=None, hint=""):
         done = subprocess.run(self.base + list(args), input=stdin, capture_output=True, text=True)
         if done.returncode:
-            die("kubectl %s failed: %s" % (" ".join(args[:2]), redact(done.stderr.strip())))
+            die("kubectl %s failed: %s%s" % (" ".join(args[:2]), redact(done.stderr.strip()), hint and "\n" + hint))
         return done.stdout
 
     def get(self, kind, name):
@@ -67,18 +74,26 @@ class Cluster:
 class Secret:
     def __init__(self, cluster, name):
         self.cluster, self.name = cluster, name
-        found = cluster.get("secret", name)
+        self.read()
+
+    def read(self):
+        found = self.cluster.get("secret", self.name)
         self.exists = found is not None
         meta = (found or {}).get("metadata", {})
         self.version = meta.get("resourceVersion")
-        self.written = meta.get("annotations", {}).get(WRITTEN, "")
+        before = meta.get("annotations", {}).get(BEFORE)
+        self.before = None if before is None else set(before.split(","))
         self.data = {k: base64.b64decode(v).decode().strip() for k, v in (found or {}).get("data", {}).items()}
         hidden.extend(v for v in self.data.values() if v)
 
-    def write(self, data):
+    def write(self, data, pods):
+        """Writes data, then notes which of the pods its readers run in existed."""
+        # Left alone when nothing changes, so that units already restarted
+        # onto these values are not asked to restart again.
+        if self.exists and data == self.data:
+            return
         hidden.extend(data.values())
-        self.written = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        meta = {"name": self.name, "annotations": {WRITTEN: self.written}}
+        meta = {"name": self.name}
         if self.version:
             meta["resourceVersion"] = self.version
         manifest = {
@@ -89,7 +104,22 @@ class Secret:
         # `kubectl describe` shows.
         verb = "replace" if self.exists else "create"
         self.cluster.run(verb, "-f", "-", stdin=json.dumps(manifest))
-        self.__init__(self.cluster, self.name)
+        self.note(pods)
+
+    def note(self, pods):
+        # Listed after the write, so a pod that might have read the old
+        # values is always among them.
+        uids = ",".join(sorted(p["metadata"]["uid"] for p in self.cluster.pods(pods)))
+        self.cluster.run("annotate", "secret", self.name, "--overwrite", "%s=%s" % (BEFORE, uids))
+        self.read()
+
+    def stale(self, pods):
+        """The pods that may still hold what was there before the last write."""
+        # Unnoted after an interrupted write: note them now, which counts
+        # every running pod as old.
+        if self.before is None:
+            self.note(pods)
+        return [p for p in self.cluster.pods(pods) if p["metadata"]["uid"] in self.before]
 
 
 def token(key, world, subject):
@@ -114,13 +144,22 @@ def deployment_reads(cluster, name, variable):
     return any(e["name"] == variable for c in containers for e in c.get("env", []))
 
 
-def restart_control(cluster):
+def restart_control(cluster, then):
     if not deployment_reads(cluster, "crew-control", "UNIT_KEYS_DIR"):
         print("crew-control does not read the keys yet; it will when the chart turns that on.")
         return
-    cluster.run("rollout", "restart", "deployment/crew-control")
-    cluster.run("rollout", "status", "deployment/crew-control", "--timeout=180s")
+    hint = "Once crew-control is healthy: " + then
+    cluster.run("rollout", "restart", "deployment/crew-control", hint=hint)
+    cluster.run("rollout", "status", "deployment/crew-control", "--timeout=180s", hint=hint)
     print("crew-control restarted and holds the keys.")
+
+
+def unit_tokens(keys, units):
+    return {u: token(keys.data[w], w, u) for u, w in units.items()}
+
+
+def trainer_tokens(keys, worlds):
+    return {w: token(keys.data[w], w, TRAINER) for w in worlds}
 
 
 def sync(cluster):
@@ -132,10 +171,10 @@ def sync(cluster):
     # A unit restarting with a token crew-control cannot yet check would be shut
     # out, so the controller has to have started since the keys were written.
     if deployment_reads(cluster, "crew-control", "UNIT_KEYS_DIR"):
-        if any(p["metadata"]["creationTimestamp"] < keys.written for p in cluster.pods("app=crew-control")):
+        if keys.stale(CONTROL_PODS):
             die("crew-control has not restarted since the keys changed: restart it, then run sync")
-    Secret(cluster, TOKENS_SECRET).write({u: token(keys.data[w], w, u) for u, w in units.items()})
-    Secret(cluster, TRAINER_SECRET).write({w: token(keys.data[w], w, TRAINER) for w in worlds})
+    Secret(cluster, TOKENS_SECRET).write(unit_tokens(keys, units), UNIT_PODS)
+    Secret(cluster, TRAINER_SECRET).write(trainer_tokens(keys, worlds), UNIT_PODS)
     print("tokens written for %d units in %s, and a trainer token per world." % (len(units), ", ".join(worlds)))
 
 
@@ -144,10 +183,11 @@ def init(cluster):
     keys = Secret(cluster, KEYS_SECRET)
     missing = [w for w in worlds if w not in keys.data]
     if not missing:
-        die("every world already has a key: use rotate to replace one")
-    keys.write({**keys.data, **{w: secrets.token_hex(32) for w in missing}})
+        die("every world already has a key: run sync to make the tokens, as after an interrupted init, "
+            "or rotate to replace a key")
+    keys.write({**keys.data, **{w: secrets.token_hex(32) for w in missing}}, CONTROL_PODS)
     print("made a key for %s." % ", ".join(missing))
-    restart_control(cluster)
+    restart_control(cluster, "restart crew-control if it has not restarted, then run sync")
     sync(cluster)
 
 
@@ -157,13 +197,13 @@ def rotate(cluster):
     if any(w not in keys.data for w in worlds):
         die("not every world has a key: run init")
     if any(k.endswith(PREVIOUS) for k in keys.data):
-        die("a rotation is already under way: run finish first, or old tokens still in use would be refused")
+        die("a rotation is already under way: " + RECOVER)
     data = dict(keys.data)
     for w in worlds:
         data[w + PREVIOUS], data[w] = data[w], secrets.token_hex(32)
-    keys.write(data)
+    keys.write(data, CONTROL_PODS)
     print("new keys for %s; the old ones are still accepted." % ", ".join(worlds))
-    restart_control(cluster)
+    restart_control(cluster, RECOVER)
     sync(cluster)
     print("Restart units when convenient, one at a time if you like:")
     print("  kubectl -n <namespace> rollout restart deployment/crew-01")
@@ -171,22 +211,31 @@ def rotate(cluster):
 
 
 def finish(cluster):
-    _, units = declared(cluster)
+    worlds, units = declared(cluster)
     keys = Secret(cluster, KEYS_SECRET)
     if not any(k.endswith(PREVIOUS) for k in keys.data):
         die("no rotation is under way")
-    written = Secret(cluster, TOKENS_SECRET).written
+    missing = [w for w in worlds if w not in keys.data]
+    if missing:
+        die("no key for %s: run init" % ", ".join(missing))
+    # Dropping the old key shuts out whatever was not made from the new one.
+    tokens, trainer = Secret(cluster, TOKENS_SECRET), Secret(cluster, TRAINER_SECRET)
+    behind = sorted(
+        [u for u, t in unit_tokens(keys, units).items() if not hmac.compare_digest(tokens.data.get(u, ""), t)]
+        + ["trainer of " + w for w, t in trainer_tokens(keys, worlds).items()
+           if not hmac.compare_digest(trainer.data.get(w, ""), t)])
+    if behind:
+        die("no token from the current key for %s: run sync, restart the units, then finish" % ", ".join(behind))
     stale = sorted(
         p["metadata"]["labels"]["app"]
-        for p in cluster.pods("app.kubernetes.io/component=crew")
+        for p in tokens.stale(UNIT_PODS)
         if p["metadata"]["labels"].get("app") in units
-        and p["metadata"]["creationTimestamp"] <= written
         and deployment_reads(cluster, p["metadata"]["labels"]["app"], "CONTROL_UNIT_TOKEN")
     )
     if stale:
         die("still running on an old token, restart these first: " + ", ".join(stale))
-    keys.write({k: v for k, v in keys.data.items() if not k.endswith(PREVIOUS)})
-    restart_control(cluster)
+    keys.write({k: v for k, v in keys.data.items() if not k.endswith(PREVIOUS)}, CONTROL_PODS)
+    restart_control(cluster, "nothing else: the old keys are already gone from the Secret")
     print("the old keys are no longer accepted.")
 
 
@@ -209,6 +258,13 @@ def status(cluster):
         print("%s: %s" % (u, state))
 
 
+def confirm(command, context, namespace):
+    print("%s writes Secrets in context %s, namespace %s." % (command, context, namespace))
+    print("Type yes to go on: ", end="", flush=True)
+    if sys.stdin.readline().strip() != "yes":
+        die("nothing was changed")
+
+
 def main():
     commands = {"status": status, "init": init, "sync": sync, "rotate": rotate, "finish": finish}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -216,7 +272,11 @@ def main():
     parser.add_argument("--namespace", default="jdwillmsen-prd")
     parser.add_argument("--context")
     args = parser.parse_args()
-    commands[args.command](Cluster(args.namespace, args.context))
+    # Settled once, so that a context switched elsewhere cannot move a run.
+    context = args.context or Cluster(args.namespace, None).run("config", "current-context").strip()
+    if args.command != "status":
+        confirm(args.command, context, args.namespace)
+    commands[args.command](Cluster(args.namespace, context))
 
 
 if __name__ == "__main__":

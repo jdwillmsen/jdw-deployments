@@ -25,6 +25,10 @@ deps = {d["metadata"]["name"]: d["spec"]["template"]["spec"] for d in docs if d[
 def env(spec):
     return {e["name"]: e for c in spec["containers"] for e in c.get("env", [])}
 
+for v in deps["crew-control"].get("volumes", []):
+    if v.get("secret", {}).get("secretName") == "crew-world-keys":
+        # A lost Secret must leave the console up, and only its group may read.
+        assert v["secret"] == {"secretName": "crew-world-keys", "optional": True, "defaultMode": 288}, v
 holders = sorted(n for n, s in deps.items()
                  for v in s.get("volumes", []) if v.get("secret", {}).get("secretName") == "crew-world-keys")
 assert holders == (["crew-control"] if control else []), holders
@@ -68,7 +72,12 @@ args = sys.argv[1:]
 with open(os.environ["FAKE_ARGS"], "a") as log:
     log.write(" ".join(args) + "\n")
 args = args[2:]  # -n <namespace>
-if args[0] == "get" and args[1] == "pods":
+if args[0] == "--context":
+    assert args[1] == "fake-context", args
+    args = args[2:]
+if args[:2] == ["config", "current-context"]:
+    print("fake-context")
+elif args[0] == "get" and args[1] == "pods":
     component = "control" if args[3] == "app=crew-control" else "crew"
     print(json.dumps({"items": state["pods"][component]}))
 elif args[0] == "get":
@@ -81,26 +90,58 @@ elif args[0] in ("create", "replace"):
         sys.exit("error: the object is invalid: " + body)
     obj = json.loads(body)
     name = obj["metadata"]["name"]
-    assert (name in state["secret"]) == (args[0] == "replace"), (args[0], name)
-    obj["metadata"]["resourceVersion"] = "1"
+    held = state["secret"].get(name)
+    assert (held is not None) == (args[0] == "replace"), (args[0], name)
+    # A replace without the version read would overwrite a change made since.
+    if held:
+        assert obj["metadata"]["resourceVersion"] == held["metadata"]["resourceVersion"], name
+    state["rv"] += 1
+    obj["metadata"]["resourceVersion"] = str(state["rv"])
     state["secret"][name] = obj
+elif args[0] == "annotate":
+    meta = state["secret"][args[2]]["metadata"]
+    key, value = args[4].split("=", 1)
+    meta.setdefault("annotations", {})[key] = value
+    state["rv"] += 1
+    meta["resourceVersion"] = str(state["rv"])
 elif args[:2] == ["rollout", "restart"]:
     if not os.environ.get("FAKE_NO_RESTART"):
+        state["rv"] += 1
         for p in state["pods"]["control"]:
-            p["metadata"]["creationTimestamp"] = "2999-01-01T00:00:00Z"
-elif args[:2] != ["rollout", "status"]:
+            p["metadata"]["uid"] = "control-%d" % state["rv"]
+elif args[:2] == ["rollout", "status"]:
+    if os.environ.get("FAKE_NO_RESTART"):
+        sys.exit("error: timed out waiting for the condition")
+else:
     sys.exit("unexpected: %s" % args)
 json.dump(state, open(path, "w"))
 PY
 chmod +x "$work/bin/kubectl"
 
-python3 - "$work/state.json" <<'PY'
+# Edits the stand-in's state with a line of Python over `s`.
+edit() {
+  python3 -c '
 import json, sys, yaml
-registry = {"worlds": [{"id": "crew-lab"}], "units": [{"id": "crew-01", "world": "crew-lab"}, {"id": "crew-02", "world": "crew-lab"}]}
+s = json.load(open(sys.argv[1]))
+exec(sys.argv[2])
+json.dump(s, open(sys.argv[1], "w"))' "$work/state.json" "$1"
+}
+# The units' pods are replaced, as a restart replaces them.
+restart_units() { edit 's["rv"] += 1; [p["metadata"].update(uid="%s-%d" % (p["metadata"]["labels"]["app"], s["rv"])) for p in s["pods"]["crew"]]'; }
+# Puts the registry's units in place: "id:world ..."
+declare_units() {
+  edit "
+pairs = [p.split(':') for p in '$1'.split()]
+reg = {'worlds': [{'id': w} for w in sorted({w for _, w in pairs})], 'units': [{'id': u, 'world': w} for u, w in pairs]}
+s['configmap'] = {'crew-registry': {'data': {'registry.yaml': yaml.safe_dump(reg)}}}"
+}
+
+python3 - "$work/state.json" <<'PY'
+import json, sys
 dep = lambda name: {"spec": {"template": {"spec": {"containers": [{"env": [{"name": name}]}]}}}}
-pod = lambda app: {"metadata": {"labels": {"app": app}, "creationTimestamp": "2000-01-01T00:00:00Z"}}
+pod = lambda app: {"metadata": {"labels": {"app": app}, "uid": app + "-0"}}
 json.dump({
-    "configmap": {"crew-registry": {"data": {"registry.yaml": yaml.safe_dump(registry)}}},
+    "rv": 0, "configmap": {},
     "deployment": {"crew-control": dep("UNIT_KEYS_DIR"), "crew-01": dep("CONTROL_UNIT_TOKEN"), "crew-02": dep("CONTROL_UNIT_TOKEN")},
     "secret": {},
     "pods": {"control": [pod("crew-control")], "crew": [pod("crew-01"), pod("crew-02")]},
@@ -108,12 +149,13 @@ json.dump({
 PY
 
 export FAKE_STATE="$work/state.json" FAKE_ARGS="$work/args"
+declare_units "crew-01:crew-lab crew-02:crew-lab"
 : >"$work/output"
 mkdir "$work/cwd" "$work/home" "$work/tmp"
 
 run() {
   (cd "$work/cwd" && HOME="$work/home" TMPDIR="$work/tmp" PATH="$work/bin:$PATH" \
-    PYTHONDONTWRITEBYTECODE=1 "$here/tools/crew-unit-tokens" "$@") >"$work/last" 2>&1 && rc=0 || rc=$?
+    PYTHONDONTWRITEBYTECODE=1 "$here/tools/crew-unit-tokens" "$@" <<<"${ANSWER-yes}") >"$work/last" 2>&1 && rc=0 || rc=$?
   cat "$work/last" >>"$work/output"
   return "$rc"
 }
@@ -128,7 +170,8 @@ print(base64.b64decode(s[sys.argv[3]]).decode() if sys.argv[3] in s else "")' "$
 }
 : >"$work/values"
 remember() {
-  for pair in "crew-world-keys crew-lab" "crew-unit-tokens crew-01" "crew-unit-tokens crew-02" "crew-trainer-token crew-lab"; do
+  for pair in "crew-world-keys crew-lab" "crew-world-keys second" "crew-unit-tokens crew-01" \
+    "crew-unit-tokens crew-02" "crew-trainer-token crew-lab"; do
     # shellcheck disable=SC2086
     value $pair >>"$work/values"
   done
@@ -138,19 +181,43 @@ run status || fail "status with nothing made"
 said "crew-01: no token" || fail "status must show a unit with no token"
 
 run sync && fail "sync without a key must refuse"
+ANSWER=no run init && fail "init must wait for yes"
+said "context fake-context, namespace jdwillmsen-prd" || fail "the target must be named before writing"
+[ -z "$(value crew-world-keys crew-lab)" ] || fail "written without confirmation"
 FAKE_REFUSE=1 run init && fail "a refused write must fail"
 said '\[hidden\]' || fail "a kubectl error must be redacted"
 
+FAKE_NO_RESTART=1 run init && fail "init must stop if crew-control did not restart"
+said "then run sync" || fail "an interrupted init must say sync"
+remember
+edit 'del s["secret"]["crew-world-keys"]'
 run init || fail "init"
 remember
 key="$(value crew-world-keys crew-lab)"
 [ "${#key}" -eq 64 ] || fail "the key must be 32 random bytes in hex"
-want="$(python3 -c 'import hmac,hashlib,sys; k=sys.stdin.read().strip().encode(); print("crew1.crew-lab.crew-01."+hmac.new(k,b"crew-lab/crew-01",hashlib.sha256).hexdigest())' <<<"$key")"
-[ "$(value crew-unit-tokens crew-01)" = "$want" ] || fail "crew-01 token is not the key's HMAC"
+
+# The same literals crew-control's tests pin, from a key of 64 "a"s.
+edit 'import base64; s["secret"]["crew-world-keys"]["data"]["crew-lab"] = base64.b64encode(b"a" * 64).decode()'
+run sync || fail "sync"
+[ "$(value crew-unit-tokens crew-01)" = "crew1.crew-lab.crew-01.43d5e6509391aa58e582a8389e7f885737192d3b64ed402c95d7d9e1e96bbc7f" ] || fail "unit token is not what crew-control accepts"
+[ "$(value crew-trainer-token crew-lab)" = "crew1.crew-lab._trainer.dd39f9aff803294d192d115bc922038fb3171f8a0cb3834c876e720b463889a2" ] || fail "trainer token is not what crew-control accepts"
+key="$(value crew-world-keys crew-lab)"
 
 run init && fail "init must not replace a key"
+said "run sync" || fail "an interrupted init must be told to sync"
 [ "$(value crew-world-keys crew-lab)" = "$key" ] || fail "init replaced the key"
 
+# A second world gets its own key and the first keeps its.
+declare_units "crew-01:crew-lab crew-02:crew-lab crew-03:second"
+run init || fail "init for a new world"
+remember
+[ "$(value crew-world-keys crew-lab)" = "$key" ] || fail "init replaced another world's key"
+[ -n "$(value crew-world-keys second)" ] || fail "no key for the new world"
+declare_units "crew-01:crew-lab crew-02:crew-lab"
+run sync || fail "sync after a unit is removed"
+[ -z "$(value crew-unit-tokens crew-03)" ] || fail "a removed unit kept its token"
+
+restart_units
 run rotate || fail "rotate"
 remember
 [ "$(value crew-world-keys crew-lab.previous)" = "$key" ] || fail "rotate must keep the old key"
@@ -158,27 +225,45 @@ remember
 run rotate && fail "a second rotate would drop a key in use"
 run finish && fail "finish must wait for units still on the old token"
 said "crew-01, crew-02" || fail "finish must name them"
-python3 - "$work/state.json" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1]))
-for p in s["pods"]["crew"]:
-    p["metadata"]["creationTimestamp"] = "2999-01-01T00:00:00Z"
-json.dump(s, open(sys.argv[1], "w"))
-PY
-run finish || fail "finish once units restarted"
+run sync || fail "sync during a rotation"
+restart_units
+run sync || fail "a second sync"
+run finish || fail "finish once units restarted, a sync that changes nothing not counting"
 [ -z "$(value crew-world-keys crew-lab.previous)" ] || fail "finish must drop the old key"
 
-# A controller that did not restart must get no new tokens written past it.
-python3 - "$work/state.json" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1]))
-s["pods"]["control"][0]["metadata"]["creationTimestamp"] = "2000-01-01T00:00:00Z"
-json.dump(s, open(sys.argv[1], "w"))
-PY
+# Interrupted: the keys are written and crew-control never comes up.
 held="$(value crew-unit-tokens crew-01)"
 FAKE_NO_RESTART=1 run rotate && fail "rotate must stop if crew-control did not restart"
-[ "$(value crew-unit-tokens crew-01)" = "$held" ] || fail "tokens written for a controller without the key"
 remember
+said "run sync, restart the units, then finish" || fail "an interrupted rotate must say how to go on"
+[ "$(value crew-unit-tokens crew-01)" = "$held" ] || fail "tokens written for a controller without the key"
+restart_units
+run finish && fail "finish would drop the key every unit still uses"
+said "no token from the current key for crew-01, crew-02, trainer of crew-lab" || fail "finish must name what is behind"
+run rotate && fail "rotate again"
+said "run sync, restart the units, then finish" || fail "the refusal must say how to go on"
+run sync && fail "sync before crew-control restarted"
+edit 's["pods"]["control"][0]["metadata"]["uid"] = "control-fresh"'
+run sync || fail "sync once crew-control restarted"
+remember
+run finish && fail "finish before the units restarted"
+restart_units
+
+# Without the token Secret there is nothing to show the units hold the new key.
+edit 's["kept"] = s["secret"].pop("crew-unit-tokens")'
+run finish && fail "finish with no token Secret"
+said "no token from the current key" || fail "a missing token Secret must be why"
+edit 's["secret"]["crew-unit-tokens"] = s.pop("kept")'
+run finish || fail "finish the interrupted rotation"
+
+# A write cut off before its pods were noted counts every running one as old.
+run rotate || fail "rotate once more"
+remember
+restart_units
+edit 'del s["secret"]["crew-unit-tokens"]["metadata"]["annotations"]'
+run finish && fail "finish with no record of which pods are new"
+restart_units
+run finish || fail "finish after restarting them"
 
 while read -r v; do
   [ -n "$v" ] || continue
