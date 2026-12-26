@@ -873,6 +873,115 @@ tests:
               description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
+  - interval: 4m
+    name: an archive frozen for 60h by missed backups does not hide the loss after it
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '394585604+0x359 394387039+0x359 394481069+0x359 398803255+0x359 399655669+0x359 400041241+0x899 378038973+0x89'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2789'
+    alert_rule_test:
+      - eval_time: 170h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+      - eval_time: 180h8m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+      - eval_time: 180h30m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "21190489"
+              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+      - eval_time: 185h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "21190489"
+              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+
+  - interval: 4m
+    name: a missed backup holds the last size and does not page
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '394585604+0x359 394387039+0x359 394481069+0x359 398803255+0x359 399655669+0x359 400041241+0x359 400973244+0x359 400973244+0x719'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x3239'
+    alert_rule_test:
+      - eval_time: 180h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+      - eval_time: 214h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+
+  - interval: 4m
+    name: a 25% loss that persists across two archives pages throughout
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 300000000+0x719'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x3239'
+    alert_rule_test:
+      - eval_time: 168h30m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "100000000"
+              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+      - eval_time: 192h30m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "100000000"
+              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+      - eval_time: 200h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "100000000"
+              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+
   # A producer that has not reported is not a world that shrank. The exporter
   # came up with no state and published placeholder zeros for 19h on 2026-08-27;
   # zero against a week of real archives is a 100% drop. BackupStateNeverReported
