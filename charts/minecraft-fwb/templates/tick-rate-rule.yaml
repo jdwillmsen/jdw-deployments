@@ -52,6 +52,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft FWB is running below {{ .Values.tickRateAlert.threshold }} TPS
             description: >-
@@ -80,6 +81,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: Minecraft FWB tick rate is not being measured
             description: >-

@@ -346,6 +346,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map has stopped refreshing
             description: >-
@@ -365,6 +366,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map has never rendered
             description: >-
@@ -425,6 +427,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map is not keeping its daily history
             description: >-
@@ -443,6 +446,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map tried to keep today's history and could not
             description: >-
@@ -464,6 +468,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map's history volume is filling up
             description: >-
@@ -482,6 +487,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map's history volume will be full within {{ .Values.map.history.alert.fullWithinDays }} days
             description: >-
@@ -540,6 +546,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map's live players and mobs have stopped updating
             description: >-
@@ -578,6 +585,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map's live layer has no data
             description: >-

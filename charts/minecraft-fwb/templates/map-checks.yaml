@@ -398,6 +398,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map failed its browser checks
             description: >-
@@ -425,6 +426,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map's browser checks have stopped running
             description: >-
@@ -443,6 +445,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map's browser checks have never run
             description: >-
@@ -460,6 +463,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: The Minecraft FWB map refused an exchange for a service session
             description: >-
@@ -482,6 +486,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: A service session for the Minecraft FWB map was asked for from outside the cluster
             description: >-
@@ -506,6 +511,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: More service sessions for the Minecraft FWB map are being issued than its checks ask for
             description: >-

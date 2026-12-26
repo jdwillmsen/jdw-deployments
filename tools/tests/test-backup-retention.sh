@@ -336,7 +336,7 @@ tests = [
      "alert_rule_test": [
          {"eval_time": "30m", "alertname": "JdwillmsenMinecraftWorldBackupClaimFilling", "exp_alerts": []},
          {"eval_time": "2h", "alertname": "JdwillmsenMinecraftWorldBackupClaimFilling", "exp_alerts": [
-             {"exp_labels": {"severity": "warning", "namespace": "jdwillmsen-prd", "backup_job": "minecraft-fwb-backup", "artifact": "world"}, "exp_annotations": fill_ann}]}]},
+             {"exp_labels": {"severity": "warning", "namespace": "jdwillmsen-prd", "backup_job": "minecraft-fwb-backup", "artifact": "world", "tenant": "jdwillmsen"}, "exp_annotations": fill_ann}]}]},
     {"interval": "1d", "name": "placeholder zeros from a producer that has not reported do not fire",
      "input_series": [series("backup_archive_chunks_max", "162882+0x10"),
                       series("backup_last_artifact_chunks", "0+0x10"),
