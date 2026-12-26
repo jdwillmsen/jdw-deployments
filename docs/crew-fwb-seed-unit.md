@@ -1,5 +1,8 @@
 # crew-23: Dotablaze7321 on fwb-seed
 
+> Written while FWB's bots ran afkbot. Both now run crew and afkbot is deleted,
+> so the code paths and retry behaviour given to it below are historical.
+
 `crew-23` is a crew worker that joins the `fwb-seed` server (NetherNet, online
 mode, `http://192.168.1.163:31301`) as the Xbox account FWB's `afk-bot-2` plays
 on, Dotablaze7321. afk-bot-2 stays on FWB, untouched. The unit searches for
