@@ -13,7 +13,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 check() { if [ "$2" != "$3" ]; then echo "FAIL: $1: expected '$3', got '$2'"; [ ! -f "$work/last.log" ] || cat "$work/last.log"; exit 1; fi; echo "ok: $1"; }
 
 render() {
-  helm template minecraft-fwb "$chart" --namespace jdwillmsen-prd \
+  helm template jdwillmsen-minecraft-fwb-prd "$chart" --namespace jdwillmsen-prd \
     -f "$chart/values.yaml" -f "$chart/values-prd.yaml" \
     -f "$chart/values-console-bridge.yaml" -f "$chart/values-map-pack.yaml" "$@"
 }
@@ -28,7 +28,7 @@ grep -A2 'secretStoreRef:' "$work/moved.yaml" | grep -q 'name: other' || fail "t
 grep -q 'https://moved.invalid' "$work/moved.yaml" || fail "the address is not a setting"
 echo "ok: the store and the address are settings"
 
-python3 - "$work" <<'PY'
+python3 - "$work" "$chart/README.md" <<'PY'
 import sys, yaml
 work = sys.argv[1]
 def load(name):
@@ -46,7 +46,7 @@ expect('the jobs add objects and change no other, so no pod restarts',
        ([], ['ConfigMap', 'CronJob', 'CronJob', 'ExternalSecret']))
 
 for mode in ('check', 'restore'):
-    cron = on['CronJob', f'minecraft-fwb-map-renderer-{mode}']['spec']
+    cron = on['CronJob', f'jdwillmsen-minecraft-fwb-prd-map-renderer-{mode}']['spec']
     job = cron['jobTemplate']['spec']
     pod = job['template']['spec']
     box = pod['containers'][0]
@@ -62,16 +62,27 @@ for mode in ('check', 'restore'):
     for key in ('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'):
         expect(f'{mode}: {key} only by reference', sorted(env[key]), ['name', 'valueFrom'])
     expect(f'{mode}: told which mode it is', env['MODE']['value'], mode)
+    if mode == 'restore':
+        data = next(m for m in box['volumeMounts'] if m['name'] == 'data')
+        expect('restore: only the builds are mounted', (data['mountPath'], data['subPath'], env['TOOLS_DIR']['value']),
+               ('/data/tools/unmined', 'tools/unmined', '/data/tools/unmined'))
+        expect('restore: stale staging is judged by the deadline', env['MAX_RUN_SECONDS']['value'], str(job['activeDeadlineSeconds']))
     claims = [v['persistentVolumeClaim']['claimName'] for v in pod['volumes'] if 'persistentVolumeClaim' in v]
-    expect(f'{mode}: claims mounted', claims, [] if mode == 'check' else ['minecraft-fwb-map'])
+    expect(f'{mode}: claims mounted', claims, [] if mode == 'check' else ['jdwillmsen-minecraft-fwb-prd-map'])
 
-restore = on['CronJob', 'minecraft-fwb-map-renderer-restore']['spec']['jobTemplate']['spec']['template']
+restore = on['CronJob', 'jdwillmsen-minecraft-fwb-prd-map-renderer-restore']['spec']['jobTemplate']['spec']['template']
 term = restore['spec']['affinity']['podAffinity']['requiredDuringSchedulingIgnoredDuringExecution'][0]
-map_labels = on['Deployment', 'minecraft-fwb-map']['spec']['template']['metadata']['labels']
+map_labels = on['Deployment', 'jdwillmsen-minecraft-fwb-prd-map']['spec']['template']['metadata']['labels']
 expect('restore: on the node of the map pod', term['labelSelector']['matchLabels'].items() <= map_labels.items(), True)
 expect('restore: not selected as the map', restore['metadata']['labels']['app'] != map_labels['app'], True)
 
-script = on['ConfigMap', 'minecraft-fwb-map-renderer-copy']['data']['map-renderer-copy.sh']
+import re
+readme = open(sys.argv[2]).read()
+names = {n for k, n in on if k == 'CronJob'}
+told = {n.replace('$map', re.search(r'^map=(\S+)$', readme, re.M).group(1)) for n in re.findall(r'--from=cronjob/(\S+)', readme) if 'renderer' in n}
+expect('the README names CronJobs that render', (len(told), told - names), (2, set()))
+
+script = on['ConfigMap', 'jdwillmsen-minecraft-fwb-prd-map-renderer-copy']['data']['map-renderer-copy.sh']
 open(f'{work}/copy.sh', 'w').write(script)
 PY
 
@@ -93,7 +104,7 @@ chmod 755 "$work/bin/aws"
 
 run() {
   env PATH="$work/bin:$PATH" FAKE_OBJECT="$work/copy.tar.gz" \
-    S3_ENDPOINT=https://store.invalid S3_REGION=r S3_BUCKET=b S3_OBJECT=o S3_CA_FILE=/dev/null \
+    S3_ENDPOINT=https://store.invalid S3_REGION=r S3_BUCKET=b S3_OBJECT=o S3_CA_FILE=/dev/null MAX_RUN_SECONDS=900 \
     ARCHIVE_SHA256="$sum" BUILD_DIR="$build" TOOLS_DIR="$work/data/tools/unmined" \
     "$@" bash "$work/copy.sh" >"$work/last.log" 2>&1
 }
@@ -133,3 +144,15 @@ check "with the copy's content" "$(cat "$tools/$build/lib/data.bin")" data
 check "the damaged one is kept" "$(cat "$tools/$build".failed-*/lib/data.bin)" damaged
 check "tiles are untouched" "$(cat "$work/data/tiles/0.png")" keep
 check "other builds are untouched" "$(cat "$tools/other/unmined-cli")" keep
+
+mkdir -p "$tools/.restore-1000-aaaaaa" "$tools/.restore-$(date +%s)-bbbbbb" "$tools/.restore-other"
+check "a restore after an interrupted one succeeds" "$(rc MODE=restore)" 0
+check "staging older than a run may last is removed, anything else kept" \
+  "$(cd "$tools" && find . -maxdepth 1 -name '.restore-*' -printf '%f\n' | sed 's/-[0-9]*-bbbbbb/-recent/' | sort | tr '\n' ' ')" \
+  ".restore-other .restore-recent "
+
+chmod 644 "$work/src/$build/unmined-cli"
+tar -C "$work/src" -czf "$work/copy.tar.gz" "$build"
+sum=$(sha256sum "$work/copy.tar.gz" | cut -d' ' -f1)
+check "an archive whose renderer is not executable is refused" "$(rc MODE=check)" 1
+check "and says so" "$(grep -c 'is not executable' "$work/last.log")" 1
