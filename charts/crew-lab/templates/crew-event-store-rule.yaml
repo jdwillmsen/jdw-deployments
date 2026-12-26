@@ -1,7 +1,9 @@
 {{- if and .Values.crew.enabled .Values.crew.control.enabled .Values.crew.control.metrics.enabled .Values.crew.control.eventStoreAlert.enabled }}
 # While Postgres is away crew-control holds event history in memory, which a
 # restart empties and which drops the oldest once full. Nothing else shows
-# either: the console keeps answering from memory.
+# either: the console keeps answering from memory. The degraded gauge is also 1
+# from start-up until the first write, so it alerts only with events still held.
+# `tenant` is what sends a warning to Discord.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -12,15 +14,20 @@ spec:
     - name: crew-control-event-store
       rules:
         - alert: JdwillmsenCrewControlEventStoreDegraded
-          expr: crew_event_store_degraded{namespace="{{ .Release.Namespace }}"} == 1
+          expr: >-
+            crew_event_store_degraded{namespace="{{ .Release.Namespace }}"} == 1
+            and (crew_event_store_diverted_events_total{namespace="{{ .Release.Namespace }}"}
+            - crew_event_store_replayed_events_total{namespace="{{ .Release.Namespace }}"}
+            - crew_event_store_lost_events_total{namespace="{{ .Release.Namespace }}"}) > 0
           for: {{ .Values.crew.control.eventStoreAlert.for }}
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: crew-control event history is held in memory only
             description: >-
-              crew-control has not written events to Postgres for
+              crew-control has held events in memory, unwritten to Postgres, for
               {{ .Values.crew.control.eventStoreAlert.for }}. They are lost if it restarts, so fix
               the database first and do not restart it. Read its log for
               `event_store_degraded`.
@@ -29,6 +36,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: crew-control lost event history
             description: >-
