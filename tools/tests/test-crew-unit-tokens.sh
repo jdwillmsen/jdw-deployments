@@ -99,6 +99,8 @@ elif args[0] in ("create", "replace"):
     obj["metadata"]["resourceVersion"] = str(state["rv"])
     state["secret"][name] = obj
 elif args[0] == "annotate":
+    if os.environ.get("FAKE_NO_ANNOTATE") == args[2]:
+        sys.exit("error: connection refused")
     meta = state["secret"][args[2]]["metadata"]
     key, value = args[4].split("=", 1)
     meta.setdefault("annotations", {})[key] = value
@@ -256,14 +258,45 @@ said "no token from the current key" || fail "a missing token Secret must be why
 edit 's["secret"]["crew-unit-tokens"] = s.pop("kept")'
 run finish || fail "finish the interrupted rotation"
 
-# A write cut off before its pods were noted counts every running one as old.
+# A write cut off before its pods were noted counts every running one as old,
+# including pods newer than the write before it.
+restart_units
+FAKE_NO_ANNOTATE=crew-unit-tokens run rotate && fail "rotate must stop if the record fails"
+remember
+said "run sync again" || fail "a failed record must say how to go on"
+run sync || fail "sync after the failed record"
+remember
+run finish && fail "finish with no record of which pods are new"
+said "crew-01, crew-02" || fail "every unit must count as old"
+restart_units
+
+# finish drops the old keys and crew-control never comes back.
+FAKE_NO_RESTART=1 run finish && fail "finish must stop if crew-control did not restart"
+said "still accepts the old keys" || fail "the old keys are still held until a restart"
+[ -z "$(value crew-world-keys crew-lab.previous)" ] || fail "the Secret should have changed"
+run status || fail "status"
+said "crew-control: not restarted" || fail "status must show the restart owed"
+run finish || fail "a repeated finish must complete the restart"
+run status || fail "status"
+said "crew-control: not restarted" && fail "restart still reported after it happened"
+run finish && fail "nothing is left to finish"
+
+# The same when the record of the old keys' write fails.
+restart_units
 run rotate || fail "rotate once more"
 remember
 restart_units
-edit 'del s["secret"]["crew-unit-tokens"]["metadata"]["annotations"]'
-run finish && fail "finish with no record of which pods are new"
-restart_units
-run finish || fail "finish after restarting them"
+FAKE_NO_ANNOTATE=crew-world-keys run finish && fail "finish must stop if the record fails"
+said "still accepts the old keys" || fail "a failed record must say the old keys are still held"
+run status || fail "status"
+said "no record" || fail "status must say it cannot tell"
+run finish || fail "a repeated finish must restart crew-control"
+said "has not restarted since" || fail "and say why"
+
+# A closed standard input is a refusal, not a crash.
+(PATH="$work/bin:$PATH" "$here/tools/crew-unit-tokens" sync <&-) >"$work/last" 2>&1 && fail "sync with no input must refuse"
+said "nothing was changed" || fail "a closed input must refuse plainly"
+said Traceback && fail "a closed input crashed"
 
 while read -r v; do
   [ -n "$v" ] || continue
