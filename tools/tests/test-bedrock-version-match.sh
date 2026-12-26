@@ -32,8 +32,7 @@ import functools, re, sys, time, urllib.request, yaml
 # proving grounds. Add a line when a new version has been tried there.
 SERVER_PROTOCOL = {"1.26.60.6": 2225, "1.26.71.1": 2259}
 # Image name to release tag prefix.
-CLIENTS = {"minecraft-server-agent": "agent-v", "minecraft-crew": "crew-v", "minecraft-crew-raknet": "crew-raknet-v",
-           "minecraft-afk-bot": "afkbot-v"}
+CLIENTS = {"minecraft-server-agent": "agent-v", "minecraft-crew": "crew-v", "minecraft-crew-raknet": "crew-raknet-v"}
 # An image built with a library other than go.mod's names it in this file.
 PINS = {"minecraft-crew-raknet": "minecraft/crew/raknet/pins"}
 

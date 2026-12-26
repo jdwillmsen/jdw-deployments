@@ -79,8 +79,8 @@ What a second attempt needs, beyond what is here:
 
 ### The AFK bot(s)
 
-`minecraft-fwb` also carries one or more optional headless clients, off by
-default. Each holds a player slot so mob farms tick, and mirrors in-game chat
+`minecraft-fwb` also carries one or more optional headless clients (crew in
+idle mode), off by default. Each holds a player slot so mob farms tick, and mirrors in-game chat
 to its stdout as JSON — the server itself never logs chat, and no
 `server.properties` setting makes it.
 
@@ -94,28 +94,19 @@ already-authenticated token cache the moment the chart changed shape.
 Enabling one is a two-step bootstrap, because it signs in as a real Microsoft
 account:
 
-1. Publish the image tag named in `bot.image.tag` (or `bot2.image.tag`).
+1. Publish the image tag named in `bot.crew.image.tag` (or
+   `bot2.crew.image.tag`).
 2. Set `bot.enabled: true` (or `bot2.enabled: true`), then read the pod log
    for the device code and complete that login once — in a private/incognito
    browser window, or signed out of any account you don't want to
    accidentally authenticate instead. The token caches to a volume, so
    restarts are unattended afterwards.
 
-   What to watch for depends on the implementation. The Go bot prints a plain
-   line, `Authenticate at https://www.microsoft.com/link using the code
-   XXXXXXXX.`; the TypeScript one emits a `device_code_required` JSON event
-   carrying `user_code` and `verification_uri`. Grepping for the JSON event
-   against a Go bot waits forever.
+   Watch for the plain line `Authenticate at https://www.microsoft.com/link
+   using the code XXXXXXXX.`
 
 The bot's XUID then goes on the server allowlist. It appears in the server log
 on first connect.
-
-**Switching a bot between implementations costs a login.** The Go client's
-token cache format is its own, and a cache written by the TypeScript build
-cannot be read by it. Moving `bot.image.tag` from a `0.x` tag to a `1.x` one
-is therefore not a plain image bump: the pod comes up unauthenticated and waits
-on a device code, exactly like step 2 above. The PVC does not need clearing —
-the stale cache is simply ignored — so `enabled` stays `true` throughout.
 
 **A device code can land on the wrong account.** The device-code page just
 authenticates whatever Microsoft account is already active in the browser
@@ -132,7 +123,7 @@ point rather than an accident.
 
 Then repeat step 2 above, this time actually in a fresh incognito window.
 
-Do **not** reach for `kubectl exec ... rm -rf /data/auth/*`. The Go bot's
+Do **not** reach for `kubectl exec ... rm -rf /data/auth/*`. The bot's
 image is distroless and has no shell, so that fails with
 `exec: "sh": executable file not found in $PATH` — and reading a token cache
 out of a running pod is not something to reach for either.
