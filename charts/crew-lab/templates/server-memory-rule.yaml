@@ -22,6 +22,7 @@ spec:
           for: {{ .Values.serverMemoryAlert.for }}
           labels:
             severity: warning
+            tenant: jdwillmsen
           annotations:
             summary: Crew lab server memory is above {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}% of its limit
             description: >-
@@ -37,6 +38,7 @@ spec:
             max by (namespace, pod, container) (increase(container_oom_events_total{ {{- $selector -}} }[{{ .Values.serverMemoryAlert.restartWindow }}])) > 0
           labels:
             severity: warning
+            tenant: jdwillmsen
           annotations:
             summary: Crew lab server container restarted or was OOM-killed
             description: >-

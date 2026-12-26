@@ -32,7 +32,7 @@ promtool check rules "$work/rules.yaml" >/dev/null || fail "promtool rejected th
 python3 - "$work/tests.yaml" "$work/rules.yaml" <<'PY'
 import sys, yaml
 labels = 'namespace="jdwillmsen-prd",pod="lab-minecraft-bedrock-0",container="lab-minecraft-bedrock"'
-exp = {'severity': 'warning', 'namespace': 'jdwillmsen-prd',
+exp = {'severity': 'warning', 'tenant': 'jdwillmsen', 'namespace': 'jdwillmsen-prd',
        'pod': 'lab-minecraft-bedrock-0', 'container': 'lab-minecraft-bedrock'}
 def series(name, values, extra=''):
     return {'series': '%s{%s%s}' % (name, labels, extra), 'values': values}

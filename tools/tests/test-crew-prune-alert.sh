@@ -47,6 +47,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
               table: event
             exp_annotations:

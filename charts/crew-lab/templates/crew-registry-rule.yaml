@@ -17,6 +17,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: crew-control is refusing the unit registry
             description: >-
@@ -30,6 +31,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: crew-control has not read its unit history
             description: >-

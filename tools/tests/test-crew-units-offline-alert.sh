@@ -51,6 +51,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: Most crew units are offline

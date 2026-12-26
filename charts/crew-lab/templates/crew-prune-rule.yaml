@@ -19,6 +19,7 @@ spec:
           labels:
             severity: warning
             namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
           annotations:
             summary: crew-control retention prune is failing
             description: >-
