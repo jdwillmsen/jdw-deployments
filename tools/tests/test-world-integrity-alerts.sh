@@ -982,6 +982,38 @@ tests:
               description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
+  # A size is judged only beside the state its own exporter pod reports. Here a
+  # quarter of the world is gone, but the only state gauge is another pod's.
+  - interval: 4m
+    name: a size gauge with no state gauge of its own does not page
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.7.245:9101"}'
+        values: '400000000+0x2519 300000000+0x719'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.6.58:9101"}'
+        values: '1+0x3239'
+    alert_rule_test:
+      - eval_time: 168h30m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+
+  # 1.9% under the week's median is inside the tolerance. The other cases all
+  # sit far enough from it that loosening the threshold to the median itself
+  # would pass them.
+  - interval: 4m
+    name: a dip of under 2% does not page
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.7.245:9101"}'
+        values: '400000000+0x2519 392400000+0x719'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.7.245:9101"}'
+        values: '1+0x3239'
+    alert_rule_test:
+      - eval_time: 168h30m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+      - eval_time: 171h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+
   # A producer that has not reported is not a world that shrank. The exporter
   # came up with no state and published placeholder zeros for 19h on 2026-08-27;
   # zero against a week of real archives is a 100% drop. BackupStateNeverReported
