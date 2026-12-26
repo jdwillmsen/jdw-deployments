@@ -14,7 +14,7 @@ fail() {
 }
 
 case "${MODE:?}" in check | restore) ;; *) fail "MODE must be check or restore" ;; esac
-: "${S3_ENDPOINT:?}" "${S3_BUCKET:?}" "${S3_OBJECT:?}" "${ARCHIVE_SHA256:?}" "${BUILD_DIR:?}"
+: "${S3_ENDPOINT:?}" "${S3_REGION:?}" "${S3_BUCKET:?}" "${S3_OBJECT:?}" "${ARCHIVE_SHA256:?}" "${BUILD_DIR:?}"
 [[ $BUILD_DIR =~ ^[0-9a-f]{64}$ ]] || fail "BUILD_DIR must be a sha256, the name the map looks the build up by"
 
 work=$(mktemp -d)
@@ -25,7 +25,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-aws --endpoint-url "$S3_ENDPOINT" --ca-bundle "${S3_CA_FILE:?}" --region us-east-1 \
+aws --endpoint-url "$S3_ENDPOINT" --ca-bundle "${S3_CA_FILE:?}" --region "${S3_REGION:?}" \
   s3api get-object --bucket "$S3_BUCKET" --key "$S3_OBJECT" "$work/archive.tar.gz" >/dev/null ||
   fail "the copy could not be fetched"
 got=$(sha256sum "$work/archive.tar.gz" | cut -d' ' -f1)
