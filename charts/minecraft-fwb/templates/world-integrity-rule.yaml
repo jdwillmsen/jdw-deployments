@@ -129,15 +129,30 @@ spec:
           # minute of the only evidence of it. max_over_time keeps the page up
           # across the restart; the aggregation keeps the alert's labels off the
           # dead pod.
+          # The value is the number of distinct corruption lines the bridge has
+          # counted, so that further damage reads as growth. The gauge alone
+          # decides whether this fires: with no count, the value is its 1.
           expr: |
-            max by (namespace) (
-              max_over_time(mc_console_bridge_world_corruption_detected{namespace="{{ .Release.Namespace }}"}[{{ .Values.worldIntegrity.corruptionWindow }}])
-            ) == 1
+            (
+              max by (namespace) (
+                max_over_time(mc_console_bridge_world_corruption_lines_total{namespace="{{ .Release.Namespace }}"}[{{ .Values.worldIntegrity.corruptionWindow }}])
+              ) > 0
+              and on (namespace)
+              max by (namespace) (
+                max_over_time(mc_console_bridge_world_corruption_detected{namespace="{{ .Release.Namespace }}"}[{{ .Values.worldIntegrity.corruptionWindow }}])
+              ) == 1
+            )
+            or
+              max by (namespace) (
+                max_over_time(mc_console_bridge_world_corruption_detected{namespace="{{ .Release.Namespace }}"}[{{ .Values.worldIntegrity.corruptionWindow }}])
+              ) == 1
           labels:
             severity: critical
             namespace: {{ .Release.Namespace }}
           annotations:
             summary: Minecraft FWB reported its world database corrupt
+            # The alert relay judges a growing loss on this number.
+            value: {{ `'{{ printf "%.0f" $value }}'` }}
             description: >-
               The server logged either "status NOT OK(Corruption: N missing files)" at
               world open or "Level corruption detected" at run time within the last
@@ -205,14 +220,23 @@ spec:
           # max rather than min or avg: a played-in world grows, so of two
           # overlapping reports the larger is the honest one, and a baseline
           # that errs upward tightens the threshold instead of loosening it.
+          # The difference comes first so that the alert's value is the number of
+          # bytes short of the median, which grows with the loss; the comparison
+          # after it only decides whether to fire.
           expr: |
             (
+              max by (namespace, backup_job, artifact) (
+                quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
+              )
+                -
+              max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+            )
+            and
               max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
                 <
               max by (namespace, backup_job, artifact) (
                 quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
               ) * {{ .Values.worldIntegrity.archive.tolerance }}
-            )
             and
               max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}) > 0
             and
@@ -225,6 +249,8 @@ spec:
             tenant: jdwillmsen
           annotations:
             summary: Minecraft world backup is smaller than its recent typical size
+            # The alert relay judges a growing loss on this number.
+            value: {{ `'{{ printf "%.0f" $value }}'` }}
             description: >-
               The newest world archive is more than
               {{ subf 1.0 .Values.worldIntegrity.archive.tolerance | mulf 100 | printf "%.0f" }}% smaller
