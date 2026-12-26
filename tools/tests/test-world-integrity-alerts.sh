@@ -656,9 +656,21 @@ tests:
       - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.6.162:9101"}'
         values: '1+0x2519'
       - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.7.139:9101"}'
-        values: '_x2520 730898848+0x15'
+        values: '_x2520 730898848+0x735'
       - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.7.139:9101"}'
-        values: '_x2520 1+0x15'
+        values: '_x2520 1+0x735'
+    # The new pod's history soon outweighs what it replaced, so the old sizes
+    # must keep counting long after the move or the loss ages into the baseline.
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"})'
+        eval_time: 171h
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"})'
+        eval_time: 192h
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"})'
+        eval_time: 216h
+        exp_samples: [{value: 1}]
     alert_rule_test:
       # The outgoing pod's last sample is still inside the staleness delta, so
       # the largest current report is the old, correct size.
@@ -1094,5 +1106,30 @@ tests:
 EOF
 
 ( cd "$work" && promtool test rules tests-archive.yaml ) || fail "world-archive alert tests did not pass"
+
+# How long the rule waits needs its own file: at the 15m interval above, a `for`
+# of a few minutes and one of fifteen reach firing on the same evaluation.
+cat > "$work/tests-archive-pending.yaml" <<'EOF'
+rule_files:
+  - rules.yaml
+evaluation_interval: 4m
+tests:
+  - interval: 4m
+    name: a smaller archive waits out a short dip before it pages
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.6.162:9101"}'
+        values: '759548865+0x2519 730898848+0x15'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="10.244.6.162:9101"}'
+        values: '1+0x2535'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="pending"})'
+        eval_time: 168h8m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"})'
+        eval_time: 168h16m
+        exp_samples: [{value: 1}]
+EOF
+
+( cd "$work" && promtool test rules tests-archive-pending.yaml ) || fail "world-archive pending-time tests did not pass"
 
 echo "PASS: chunk loss pages within one census, survives the map pod going away and the server regenerating the ground, the corruption line outlives the restart it causes, a growing world pages nothing, and the archive baseline no longer resets when the exporter pod moves"
