@@ -275,6 +275,17 @@ spec:
                 secretKeyRef:
                   name: {{ $.Values.crew.control.workTokenSecretName }}
                   key: token
+            {{- if $.Values.crew.control.unitTokens.units }}
+            {{- if not $.Values.crew.control.unitTokens.controller }}{{ fail "crew.control.unitTokens.units needs .controller: crew-control would refuse the units' tokens" }}{{ end }}
+            # This unit's entry alone. Optional, so a unit not yet given one
+            # starts on the shared token; crew-control logs which it showed.
+            - name: CONTROL_UNIT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.crew.control.unitTokens.tokensSecretName }}
+                  key: {{ $unit.id }}
+                  optional: true
+            {{- end }}
             {{- end }}
             {{- with $.Values.crew.tasks }}
             {{- if .enabled }}

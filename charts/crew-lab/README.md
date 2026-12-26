@@ -409,6 +409,50 @@ never creates it. The public route already forwards `/auth`, which covers the
 sign-in paths. Set-up and rollback steps are in the gameops runbook
 `docs/runbooks/crew-xbox-signin.md`.
 
+## Unit tokens
+
+Every unit can have a token of its own, so that it speaks for itself alone.
+Keys and tokens live in three Secrets that no file here holds a value of:
+
+| Secret | Holds | Read by |
+| --- | --- | --- |
+| `crew-world-keys` | a key per world, two while rotating | crew-control |
+| `crew-unit-tokens` | a token per unit | each unit pod, its own entry only |
+| `crew-trainer-token` | a token per world for the training tools | no pod |
+
+The owner makes them from their own terminal with `tools/crew-unit-tokens`,
+which prints no value, takes none as an argument and writes none to a file.
+
+**Turning it on**, one change at a time, each undone by setting it back:
+
+1. Both switches off (the default): nothing changes.
+2. `tools/crew-unit-tokens init`.
+3. `crew.control.unitTokens.controller: true`: crew-control restarts and accepts
+   both kinds.
+4. `crew.control.unitTokens.units: true`: every unit restarts on its own token.
+   `tools/crew-unit-tokens status` shows who has one, and crew-control logs
+   `unit_token_kind` for each unit.
+
+**A new unit**: run `sync` once it is in the registry, then restart it. Until
+then it runs on the shared token and `status` shows it has none.
+
+**Rotating**: `rotate` adds the new keys beside the old, restarts crew-control
+and rewrites the tokens. Restart units at any pace, then `finish`.
+
+**After a namespace rebuild or a lost Secret**: run `init`, then restart the
+units. A lost key Secret gets new keys, so every token changes; a lost token
+Secret alone is remade from the same keys with `sync`. Units already holding a
+token the keys no longer make are refused until restarted.
+
+**Training tools** (`trainbridge`, `arenadirector`, `labcheck`) take
+`CONTROL_TOKEN`. Whoever runs them reads the world's entry in
+`crew-trainer-token` into it; until the shared token is gone, that works too.
+
+**Before the shared token is removed**: every unit must log `unit`, including
+those pinned to an older image. The removal makes `CONTROL_UNIT_TOKEN` required,
+so a unit with no entry stops at `CreateContainerConfigError`, which names the
+missing key, instead of restarting over and over.
+
 ## Tasks
 
 Each unit takes work over `POST /v1/tasks` once `TASKS_TOKEN` is set. All units

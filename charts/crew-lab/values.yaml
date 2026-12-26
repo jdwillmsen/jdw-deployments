@@ -843,6 +843,18 @@ crew:
     # token the work API is shut. The units need the work token to start.
     invitesSecretName: crew-control-invites
     workTokenSecretName: crew-work
+    # A token of its own for each unit, from a key per world (README, "Unit
+    # tokens"). The owner makes both Secrets with tools/crew-unit-tokens; the
+    # chart only references them. The shared token above stays accepted with
+    # either switch on, and needs crew-control and crew images that know these.
+    unitTokens:
+      # crew-control reads the world keys and accepts both kinds.
+      controller: false
+      # Units present their own token, and the shared one if they have none.
+      # Turning this on restarts every unit; it needs `controller`.
+      units: false
+      keysSecretName: crew-world-keys
+      tokensSecretName: crew-unit-tokens
     # Session key, passkeys and spent invites survive restarts here.
     persistence:
       storageClass: truenas-nfs
