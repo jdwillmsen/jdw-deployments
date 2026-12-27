@@ -1469,16 +1469,18 @@ alert:
 
 ```bash
 kubectl -n jdwillmsen-prd create job --from=cronjob/jdwillmsen-minecraft-fwb-prd-backup \
-  backup-manual-$(date -u +%Y%m%d%H%M)
+  jdwillmsen-minecraft-fwb-prd-backup-manual-$(date -u +%Y%m%d%H%M)
 ```
 
 Do not run it:
 
 - while another backup Job is running: the CronJob's one-at-a-time rule does not
-  stop a Job made by hand;
+  stop a Job made by hand, and each run clears the other's working copy as it
+  starts;
+- in the hour before 04:00 UTC: the nightly run would clear the working copy of
+  one still going;
 - while a world-loss or corruption alert is firing ([World chunk
   loss](#world-chunk-loss)): it would add a damaged archive;
 - around the other jobs that use the world or its archives: the off-site copy
-  (05:10 UTC), the chunk census (05:40), the scheduled restart (16:40) and the
-  map's snapshot (20 past most hours);
+  (05:10 UTC), the chunk census (05:40) and the scheduled restart (16:40);
 - with players on, if it can wait. Saving is paused while it copies.

@@ -153,6 +153,10 @@ cases = [
      series(last=[(0, YESTERDAY), (240, FOUR), (1680, NEXT)], next=[(0, FOUR), (240, NEXT), (1680, NEXT + 86400)],
             ok=[(0, FOUR - 10800)], suspend=RUNNING),
      [at("6h16m", 1), at("28h30m", 1)]),
+    ("a success under 26h old at the next start lets the page go only until it passes 26h",
+     series(last=[(0, YESTERDAY), (240, FOUR), (1680, NEXT)], next=[(0, FOUR), (240, NEXT), (1680, NEXT + 86400)],
+            ok=[(0, FOUR - 5400)], suspend=RUNNING),
+     [at("6h16m", 1), at("28h20m", 0), at("28h50m", 1)]),
 ]
 
 yaml.safe_dump({"rule_files": ["rules.yaml"], "evaluation_interval": "1m",
