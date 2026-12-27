@@ -651,9 +651,10 @@ backup:
   # Nightly. The world is small and the hold window is seconds, so frequency is
   # cheap; the constraint is retention space, not runtime.
   schedule: "0 4 * * *"
-  # How long a scheduled run may be overdue before it pages, and how long that
-  # has to hold. A run is normally started within seconds of its time.
-  notStartedAlert:
+  # How long past its time a night may go without a successful run before it
+  # pages, and how long that has to hold. A run takes a few minutes and is
+  # killed at its 1h deadline, so two hours leaves room for a late start.
+  missedAlert:
     overdueSeconds: 7200
     for: 15m
   # bitnami/kubectl was retired from Docker Hub and no longer pulls at all.
