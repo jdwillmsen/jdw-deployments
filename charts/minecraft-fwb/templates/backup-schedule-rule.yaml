@@ -8,15 +8,19 @@
 # world. The first thing that was, the artifact going past its 48h budget, is a
 # day later.
 #
-# Two readings are needed. A run that was started shows as a schedule time later
-# than the last success. A run that was never started leaves both where they
-# were, and shows only as the next schedule time, which kube-state-metrics works
-# out from the last run started, now lying in the past. A successful run made by
-# hand from this CronJob moves the last success, so it clears the page; a failed
-# one moves nothing.
+# Three readings are needed. A run that was started shows as a schedule time
+# later than the last success. A run that was never started leaves both where
+# they were, and shows only as the next schedule time, which kube-state-metrics
+# works out from the last run started, now lying in the past. Both go quiet when
+# the next night's run is started, which proves nothing, so a last success more
+# than a day old holds the page until a run does succeed. That third reading is
+# the one that assumes the schedule is daily.
+#
+# A successful run made by hand from this CronJob moves the last success, so it
+# clears the page; a failed one moves nothing.
 #
 # A CronJob that has never succeeded has no last success at all, and is given
-# zero.
+# zero for the first reading.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -46,6 +50,8 @@ spec:
               )
               or
               (time() - max by (namespace, cronjob) (kube_cronjob_next_schedule_time{ {{- $job -}} })) > {{ $overdue }}
+              or
+              (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{ {{- $job -}} })) > {{ add 86400 $overdue }}
             )
             and on (namespace, cronjob)
               max by (namespace, cronjob) (kube_cronjob_spec_suspend{ {{- $job -}} }) == 0
@@ -57,12 +63,11 @@ spec:
           annotations:
             summary: The Minecraft world was not backed up
             description: >-
-              No run of the CronJob {{ include "backup.name" . }} has succeeded
-              for the backup that was due
-              {{ "{{ $value | humanizeDuration }}" }} ago: it failed, is still
-              hanging, or was never started. Do not delete any archive. This
-              clears when the next run starts, which is not a backup; only a
-              successful run is. Steps: charts/minecraft-fwb/README.md, "Backup
-              missed".
+              A nightly run of the CronJob {{ include "backup.name" . }} that was
+              due has not succeeded: it failed, is still hanging, or was never
+              started. Nothing is lost by this alone, but a restore now would go
+              back to the last good archive and drop what players did since. Do
+              not delete any archive. It clears when a run succeeds. Steps:
+              charts/minecraft-fwb/README.md, "Backup missed".
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#backup-missed"
 {{- end }}
