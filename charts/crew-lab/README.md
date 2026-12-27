@@ -204,10 +204,11 @@ seconds, a profile five minutes after its last fetch). See the gameops
 `crew-21` Umber (`role: mender`) and `crew-22` Vein (`role: builder`) work in
 creative mode on a task and never in a yard. The pod carries `CREW_ROLE=<role>`
 and `CREW_LAB=true`, which crew requires of these roles and sets nowhere else;
-it carries no `CREW_SQUAD`, `WORK_PLAN` or `CREW_UNIT_ROLE` (no outfit, so the
-plain name-coloured skin). They idle until tasked and take one task template
-each through crew-control: `repair_build` for a mender, `build_blueprint` for a
-builder. Both are on the shared claim, so they add no PVC.
+it carries no `CREW_SQUAD` or `WORK_PLAN`. Its `CREW_UNIT_ROLE` is the same
+role, which dresses it in the mender or builder outfit. They idle until tasked
+and take one task template each through crew-control: `repair_build` for a
+mender, `build_blueprint` for a builder. Both are on the shared claim, so they
+add no PVC.
 
 - **Creative:** only the server console can set it, and an offline unit is a
   fresh survival player on every join. The unit-kit pack's equip function runs
