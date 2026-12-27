@@ -651,6 +651,11 @@ backup:
   # Nightly. The world is small and the hold window is seconds, so frequency is
   # cheap; the constraint is retention space, not runtime.
   schedule: "0 4 * * *"
+  # How long a scheduled run may be overdue before it pages, and how long that
+  # has to hold. A run is normally started within seconds of its time.
+  notStartedAlert:
+    overdueSeconds: 7200
+    for: 15m
   # bitnami/kubectl was retired from Docker Hub and no longer pulls at all.
   # alpine/k8s carries kubectl plus the bash and coreutils this job needs.
   #
