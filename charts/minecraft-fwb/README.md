@@ -1444,21 +1444,23 @@ Every `tools/tests/test-*.sh` is discovered and run by CI. The alert suites skip
 themselves with a message when `promtool` is not on `PATH`, so a local pass is
 not evidence on its own.
 
-## Backup did not start
+## Backup missed
 
-`JdwillmsenMinecraftBackupNotStarted` fires about 06:15 UTC when the 04:00 run
-was never started. The world has not been copied since the last run that was.
+`JdwillmsenMinecraftBackupMissed` fires about 06:15 UTC when the 04:00 run has
+not succeeded: it failed, is still hanging, or was never started. The world has
+not been copied since the last run that did succeed.
 
 ```bash
 kubectl -n jdwillmsen-prd get cronjob jdwillmsen-minecraft-fwb-prd-backup
 kubectl -n jdwillmsen-prd get jobs,pods | grep minecraft-fwb-prd-backup
 ```
 
-An earlier Job still shown as running blocks every later one. Read its pod's
-events and log before doing anything to it: it may be holding the server's
-saves, and a node that hung leaves a pod that only looks alive. With no such
-Job, the CronJob controller did not create one; check the CronJob's events. Do
-not delete archives or change the backup volume while finding out.
+- A failed Job: read its pod's log and events.
+- A Job still shown as running blocks every later one. Read its pod's events and
+  log before doing anything to it: it may be holding the server's saves, and a
+  node that hung leaves a pod that only looks alive.
+- No Job for tonight and none running: check the CronJob's events.
 
-The alert covers only a run that was not started. A run that failed or hung is
-a started run.
+Do not delete archives or change the backup volume while finding out. The alert
+also clears when the next night's run starts, before that run has proved
+anything.
