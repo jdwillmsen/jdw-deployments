@@ -78,15 +78,27 @@ spec:
                     done
                   }
 
-                  if ! kubectl get pod -n "$NS" "$SERVER_POD" >/dev/null 2>&1; then
+                  # A read that failed says nothing, so no cause is named. The failed
+                  # Job is the signal: one followed by a good run pages nobody,
+                  # and a read that keeps failing raises the alert.
+                  unread() {
+                    emit state_unknown "$1 could not be read"
+                    exit 1
+                  }
+
+                  # One read, so no part of the pod can fail by itself and pass
+                  # for a value. Empty output with success is the only absence.
+                  # The server is picked by name: the pod has sidecars, and it
+                  # is not the first container in the status.
+                  if ! pod="$(kubectl get pod -n "$NS" "$SERVER_POD" --ignore-not-found \
+                      -o jsonpath="{.metadata.name}|{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].ready}|{.metadata.labels.controller-revision-hash}")"; then
+                    unread "server pod"
+                  fi
+                  if [[ -z "$pod" ]]; then
                     emit skipped "server pod absent"
                     exit 0
                   fi
-
-                  # By name: the pod has sidecars, and the server is not the
-                  # first container in its status.
-                  READY="$(kubectl get pod -n "$NS" "$SERVER_POD" \
-                    -o jsonpath="{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].ready}" 2>/dev/null || echo "")"
+                  IFS='|' read -r _ READY POD_REV <<<"$pod"
                   if [[ "$READY" == "true" ]]; then
                     emit healthy
                     exit 0
@@ -108,6 +120,11 @@ spec:
                     # shellcheck disable=SC2086
                     if ! log="$(kubectl logs -n "$NS" "$SERVER_POD" -c "$SERVER_CONTAINER" $source --tail=50)"; then
                       [[ -n "$source" ]] || LIVE_UNREAD=true
+                    fi
+                    # The kubelet can answer with success and this text where
+                    # the log should be.
+                    if [[ -z "$source" && "$log" == "unable to retrieve container logs for "* ]]; then
+                      LIVE_UNREAD=true
                     fi
                     if grep -qE "$SIGNATURE" <<<"$log"; then
                       report read_only_volume "Server not ready and its volume is read-only. Do NOT stop or restart it: copy the world off the volume first, then involve the owner." WorldVolumeReadOnly
@@ -132,10 +149,10 @@ spec:
                   # A StatefulSet will not replace a pod that never became
                   # Ready, so one on a superseded revision can stay down until
                   # somebody acts.
-                  UPDATE_REV="$(kubectl get statefulset -n "$NS" "$SERVER_STATEFULSET" \
-                    -o jsonpath='{.status.updateRevision}' 2>/dev/null || echo "")"
-                  POD_REV="$(kubectl get pod -n "$NS" "$SERVER_POD" \
-                    -o jsonpath='{.metadata.labels.controller-revision-hash}' 2>/dev/null || echo "")"
+                  if ! UPDATE_REV="$(kubectl get statefulset -n "$NS" "$SERVER_STATEFULSET" \
+                    -o jsonpath='{.status.updateRevision}')"; then
+                    unread "StatefulSet"
+                  fi
                   if [[ -n "$UPDATE_REV" && -n "$POD_REV" && "$UPDATE_REV" != "$POD_REV" ]]; then
                     report stale_revision "Server not ready on a superseded revision. Check no backup or map snapshot is running, announce 120s, then console stop with nobody online. Never delete the pod." ServerStaleRevision
                     exit 0

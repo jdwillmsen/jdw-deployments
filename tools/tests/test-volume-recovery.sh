@@ -66,22 +66,30 @@ cat > "$work/bin/kubectl" <<'SHIM'
 #!/usr/bin/env bash
 case "$1" in
   get)
-    [[ "${FAKE_EXISTS:-yes}" == "no" ]] && exit 1
-    # A sidecar is listed first and is always ready, so a read by position sees
-    # it and not the server.
+    server="[?(@.name=='server')]"
     if [[ "$*" == *state.running.startedAt* ]]; then
-      [[ "$*" == *"[?(@.name=='server')].lastState.terminated.exitCode"* ]] || exit 1
-      printf '%s' "${FAKE_STARTED-2026-01-01T00:00:00Z}"
+      [[ "$*" != *"$server.state.running.startedAt"* ]] || printf '%s' "${FAKE_RUNNING-2026-01-01T00:00:00Z}"
+      [[ "$*" != *"$server.state.terminated.exitCode"* ]] || printf '%s' "${FAKE_TERMINATED:-}"
+      [[ "$*" != *"$server.lastState.terminated.exitCode"* ]] || printf '%s' "${FAKE_LAST:-}"
       exit "${FAKE_STARTED_RC:-0}"
     fi
-    if [[ "$*" == *containerStatuses* ]]; then
-      if [[ "$*" == *"containerStatuses[0]"* ]]; then printf 'true'
-      elif [[ "$*" == *"[?(@.name=='server')].ready"* ]]; then printf '%s' "${FAKE_READY:-true}"
-      fi
+    if [[ "$2" == statefulset ]]; then
+      [[ "${FAKE_STS_RC:-0}" == 0 ]] || { echo "error: the StatefulSet cannot be read" >&2; exit "$FAKE_STS_RC"; }
+      printf '%s' "${FAKE_UPDATE_REV-rev-current}"
       exit 0
     fi
-    [[ "$*" == *updateRevision* ]] && { printf '%s' "${FAKE_UPDATE_REV-rev-current}"; exit 0; }
-    [[ "$*" == *controller-revision-hash* ]] && { printf '%s' "${FAKE_POD_REV-rev-current}"; exit 0; }
+    [[ "${FAKE_POD_RC:-0}" == 0 ]] || { echo "error: the pod cannot be read" >&2; exit "$FAKE_POD_RC"; }
+    # As kubectl does: a missing object is an error unless it is told otherwise.
+    if [[ "${FAKE_EXISTS:-yes}" == "no" ]]; then
+      [[ "$*" == *--ignore-not-found* ]] && exit 0
+      exit 1
+    fi
+    # A sidecar is listed first and is always ready, so a read by position sees
+    # it and not the server.
+    ready=""
+    [[ "$*" != *"containerStatuses[0]"* ]] || ready=true
+    [[ "$*" != *"$server.ready"* ]] || ready="${FAKE_READY:-true}"
+    printf 'server-0|%s|%s' "$ready" "${FAKE_POD_REV-rev-current}"
     exit 0 ;;
   logs)
     # Logs without the server named are a sidecar's, which say nothing of it.
@@ -179,20 +187,56 @@ unknown "live log unreadable on a superseded revision" \
   FAKE_READY=false FAKE_LIVE_RC=1 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
 unknown "neither log readable" FAKE_READY=false FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1
 unknown "live log unreadable and container state unreadable" \
-  FAKE_READY=false FAKE_LIVE_RC=1 FAKE_STARTED= FAKE_STARTED_RC=1
+  FAKE_READY=false FAKE_LIVE_RC=1 FAKE_RUNNING= FAKE_STARTED_RC=1
 reports "the previous log still shows read-only" read_only_volume \
   FAKE_READY=false FAKE_LIVE_RC=1 FAKE_PREVIOUS_LOGS="$ro"
 quiet "no previous log" FAKE_READY=false FAKE_PREVIOUS_RC=1
 reports "no previous log on a superseded revision" stale_revision \
   FAKE_READY=false FAKE_PREVIOUS_RC=1 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
-quiet "container not started" FAKE_READY=false FAKE_STARTED= FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1
+# The kubelet answers for a log it no longer has with a success and this text.
+gone='unable to retrieve container logs for containerd://0123abcd'
+unknown "live log not retrievable" FAKE_READY=false FAKE_LOGS="$gone" FAKE_PREVIOUS_LOGS=
+unknown "live log not retrievable on a superseded revision" \
+  FAKE_READY=false FAKE_LOGS="$gone" FAKE_PREVIOUS_LOGS= FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
+reports "only the previous log is not retrievable" stale_revision \
+  FAKE_READY=false FAKE_PREVIOUS_LOGS="$gone" FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
+# Any one of the three states shows that the container has started.
+unknown "terminated container, log unreadable" \
+  FAKE_READY=false FAKE_LIVE_RC=1 FAKE_RUNNING= FAKE_TERMINATED=137
+unknown "restarting container, log unreadable" \
+  FAKE_READY=false FAKE_LIVE_RC=1 FAKE_RUNNING= FAKE_LAST=137
+quiet "container not started" FAKE_READY=false FAKE_RUNNING= FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1
 reports "container not started on a superseded revision" stale_revision \
-  FAKE_READY=false FAKE_STARTED= FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
+  FAKE_READY=false FAKE_RUNNING= FAKE_LIVE_RC=1 FAKE_PREVIOUS_RC=1 FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
 
 quiet "healthy pod" FAKE_READY=true FAKE_LOGS="$ro"
 quiet "healthy pod mid-rollout" FAKE_READY=true FAKE_POD_REV=rev-old FAKE_UPDATE_REV=rev-new
 quiet "not ready on the current revision" FAKE_READY=false
-quiet "revisions unreadable" FAKE_READY=false FAKE_POD_REV= FAKE_UPDATE_REV=
-quiet "server pod absent" FAKE_EXISTS=no
+quiet "no revisions recorded" FAKE_READY=false FAKE_POD_REV= FAKE_UPDATE_REV=
+
+# A read that failed says nothing, so it is neither an absence nor a finding.
+# The failed Job is what raises the alert, and only if later runs fail too.
+unread() {
+  local name="$1" out; shift
+  out="$(WANT_RC=1 run "$@")" || fail "$name: $out"
+  [[ "$out" == *'"event":"state_unknown","pod":"server-0"'* ]] || fail "$name: expected state_unknown: $out"
+  for other in skipped healthy ignored read_only_volume stale_revision '"kind":"Event"'; do
+    [[ "$out" != *"$other"* ]] || fail "$name: must not say $other: $out"
+  done
+  echo "  ok: $name"
+}
+
+says() {
+  local name="$1" event="$2" out; shift 2
+  out="$(run "$@")"
+  [[ "$out" == *"\"event\":\"$event\",\"pod\":\"server-0\""* ]] || fail "$name: expected $event: $out"
+  echo "  ok: $name"
+}
+
+unread "pod unreadable" FAKE_POD_RC=1
+unread "pod unreadable, whatever its log says" FAKE_POD_RC=1 FAKE_LOGS="$ro"
+unread "StatefulSet unreadable" FAKE_READY=false FAKE_STS_RC=1
+says "server pod absent" skipped FAKE_EXISTS=no
+says "healthy pod without a StatefulSet read" healthy FAKE_STS_RC=1
 
 echo "PASS"
