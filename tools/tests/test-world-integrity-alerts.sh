@@ -643,6 +643,21 @@ EOF
 
 ( cd "$work" && promtool test rules tests-dashboard.yaml ) || fail "dashboard expression tests did not pass"
 
+# The dashboard panel draws the archive rule's threshold, and the runbook sends
+# people to it, so the two expressions have to stay one.
+helm template minecraft-fwb "$here/charts/minecraft-fwb" \
+  --namespace jdwillmsen-prd \
+  -f "$here/charts/minecraft-fwb/values.yaml" \
+  --show-only templates/world-integrity-dashboard.yaml \
+  | python3 -c '
+import json, sys, yaml
+board = next(iter(yaml.safe_load(sys.stdin)["data"].values()))
+panel = next(p for p in json.loads(board)["panels"] if p.get("title") == "World archive against its weekly median")
+rule = next(r for g in yaml.safe_load(open(sys.argv[1]))["groups"] for r in g["rules"] if r.get("alert") == "JdwillmsenMinecraftWorldArchiveShrank")
+squash = lambda text: "".join(text.split())
+assert squash(panel["targets"][1]["expr"]) in squash(rule["expr"]), "the panel draws another threshold than the alert uses"
+' "$work/rules.yaml" || fail "the archive panel does not match the archive rule"
+
 # The archive cases. The rule looks back seven days, so a fixture has to carry a
 # week of continuous samples: anything sparser than Prometheus' 5m lookback
 # delta goes stale between points and the rule silently evaluates against
@@ -1064,6 +1079,78 @@ tests:
       - eval_time: 180h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
         exp_alerts: []
+
+  # With two pods reporting side by side, the larger of them is the
+  # baseline: the smaller would call the low reading normal, and a total would
+  # double the world.
+  - interval: 4m
+    name: of two exporter pods reporting side by side the larger sets the baseline
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="one"}'
+        values: '400000000+0x385'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="one"}'
+        values: '1+0x385'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="two"}'
+        values: '370000000+0x385'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="two"}'
+        values: '1+0x385'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "30000000"
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+
+  # A read state beside a size of zero is an empty archive, which
+  # BackupArtifactEmpty pages for.
+  - interval: 4m
+    name: an empty archive does not page this rule as well
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 0+0x59'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2579'
+    alert_rule_test:
+      - eval_time: 168h30m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+      - eval_time: 170h
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+
+  # The value is the shortfall against the same baseline that decides the page,
+  # so placeholder zeros are left out of it too.
+  - interval: 4m
+    name: days of placeholder zeros do not change the reported shortfall
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x719 0+0x899 300000000+0x29'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x719 0+0x899 1+0x29'
+    alert_rule_test:
+      - eval_time: 108h30m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: jdwillmsen-prd
+              tenant: jdwillmsen
+              backup_job: minecraft-fwb-backup
+              artifact: world
+            exp_annotations:
+              summary: "Minecraft world backup is smaller than its recent typical size"
+              value: "100000000"
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   # A steady week with nothing wrong, so that "fires" above is a statement about
   # the fixture rather than about the rule being unconditional.

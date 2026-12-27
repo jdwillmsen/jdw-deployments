@@ -219,13 +219,15 @@ spec:
           # for as long as those samples stayed in the window: up to 7 days of
           # false paging.
           #
-          # The price, both only after a move: a drop of under 2% from the week's
-          # median goes unpaged even where it is over 2% under the new pod's own
-          # sizes, and a real loss stops paging once the merged median absorbs
-          # it, within 3.5 days, where the old pod's median held the page up to 7.
+          # The price, both only after a move. If the new pod had read higher than
+          # the week, a drop to under 2% below the week's median goes unpaged,
+          # however far that is below the night before. And a real loss stops
+          # paging once the merged median absorbs it, within 3.5 days, where the
+          # old pod's median held the page up to 7.
           #
           # Zeros are left out of the baseline. A pod with no state serves them,
           # and days of them would otherwise drag the median down to nothing.
+          #
           # Why 0.98: across the healthy archives measured, the newest read
           # 1.0000 to 1.0394 of the week's median and a compaction read 1.0111,
           # while the one real loss read 0.9453. Two percent sits well clear of

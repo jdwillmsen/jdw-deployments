@@ -566,8 +566,10 @@ UTC, about 20 seconds after the scale-up). Then:
 * Tell whoever is online. `tools/mc announce "<message>"` broadcasts to online
   players only. There is no mechanism that tells players who are offline, so
   anyone who joins later will not know the world moved back unless they are told.
-* The `JdwillmsenMinecraftWorldArchiveShrank` alert, if it was firing, keeps
-  firing until the 04:00 UTC backup produces an archive back near the old size.
+* The `JdwillmsenMinecraftWorldArchiveShrank` alert, if it was firing, stops
+  when the 04:00 UTC backup produces an archive back near the old size. It also
+  stops by itself within about 3.5 days as the median absorbs the smaller size,
+  so its going quiet is not proof of recovery.
   `JdwillmsenMinecraftWorldArchiveChunksDropped` clears when that archive is
   within 2% of the best chunk count on disk. Retention stays held until the
   map's loss ledger is acknowledged ([README](../charts/minecraft-fwb/README.md#world-chunk-loss)).
