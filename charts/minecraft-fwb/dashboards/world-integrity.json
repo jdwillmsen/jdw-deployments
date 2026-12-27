@@ -233,7 +233,7 @@
       "id": 11,
       "type": "timeseries",
       "title": "World archive against its weekly median",
-      "description": "The same comparison JdwillmsenMinecraftWorldArchiveShrank makes. The baseline takes each exporter series' own median and then the largest of them: without that outer max, a new exporter pod is a new series whose only history is the value being tested, which is how the alert silently stopped firing on 2026-10-03 with the archive still 3.8% short.",
+      "description": "The threshold JdwillmsenMinecraftWorldArchiveShrank uses: just under the median of the past week's sizes, taken over the exporter pods merged, the larger report winning at each moment and zero sizes left out. The alert also needs the pod reporting the smaller size to say its state was read, and waits before it pages.",
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
       "targets": [
@@ -243,7 +243,7 @@
           "refId": "A"
         },
         {
-          "expr": "max by (artifact) (quantile_over_time(0.5, backup_last_artifact_bytes{namespace=\"{{ .Release.Namespace }}\", backup_job=\"{{ include `backup.name` . }}\", artifact=\"world\"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])) * {{ .Values.worldIntegrity.archive.tolerance }}",
+          "expr": "quantile_over_time(0.5, max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace=\"{{ .Release.Namespace }}\", backup_job=\"{{ include `backup.name` . }}\", artifact=\"world\"} > 0)[{{ .Values.worldIntegrity.archive.baselineWindow }}:5m]) * {{ .Values.worldIntegrity.archive.tolerance }}",
           "legendFormat": "alert threshold",
           "refId": "B"
         }
