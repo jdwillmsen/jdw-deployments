@@ -32,7 +32,7 @@ import sys, yaml
 
 FOUR, NEXT = 14400, 100800
 YESTERDAY = FOUR - 86400
-L = '{namespace="jdwillmsen-prd",cronjob="minecraft-fwb-backup",pod="%s"}'
+L = '{namespace="%s",cronjob="%s",pod="%s"}'
 METRIC = {"last": "kube_cronjob_status_last_schedule_time", "next": "kube_cronjob_next_schedule_time",
           "ok": "kube_cronjob_status_last_successful_time", "suspend": "kube_cronjob_spec_suspend"}
 END = 2400
@@ -45,9 +45,16 @@ def values(steps, start=0):
         out.append("_x%d" % (until - at) if v is None else "%d+0x%d" % (v, until - at - 1))
     return " ".join(out)
 
-def series(pod="ksm-a", **kinds):
-    return [{"series": METRIC[k] + L % pod, "values": v if isinstance(v, str) else values(v)}
+def series(pod="ksm-a", ns="jdwillmsen-prd", job="minecraft-fwb-backup", **kinds):
+    return [{"series": METRIC[k] + L % (ns, job, pod), "values": v if isinstance(v, str) else values(v)}
             for k, v in kinds.items()]
+
+# What a second kube-state-metrics pod would report from two nights back.
+def lagging(**over):
+    then = YESTERDAY - 86400
+    kinds = dict(last=[(0, then)], next=[(0, YESTERDAY)], ok=[(0, then + 180)], suspend=RUNNING)
+    kinds.update(over)
+    return series("ksm-old", **kinds)
 
 def at(time, firing):
     return {"expr": 'count(ALERTS{alertname="JdwillmsenMinecraftBackupMissed",alertstate="firing"}) or vector(0)',
@@ -93,8 +100,13 @@ cases = [
      + series("ksm-b", last=values([(375, FOUR), (1680, NEXT)], 375), next=values([(375, NEXT), (1680, NEXT + 86400)], 375),
               ok=values([(375, FOUR + 180)], 375), suspend=values([(375, 0)], 375)),
      [at("6h5m", 0), at("6h30m", 0), at("10h", 0), at("30h16m", 1)]),
-    ("missing schedule metrics are quiet, and the page follows once they are back",
-     series(last=[(0, None), (600, FOUR)], next=[(0, None), (600, NEXT)], ok=unchanged, suspend=RUNNING),
+    ("missing schedule metrics after a good night are quiet, and a failed night after them is not",
+     series(last=[(0, None), (600, FOUR), (1680, NEXT)], next=[(0, None), (600, NEXT), (1680, NEXT + 86400)],
+            ok=[(0, YESTERDAY + 180), (244, FOUR + 180)], suspend=RUNNING),
+     [at("6h16m", 0), at("20h", 0), at("30h16m", 1)]),
+    ("every metric missing is quiet, and the page follows once they are back",
+     series(last=[(0, None), (600, FOUR)], next=[(0, None), (600, NEXT)], ok=[(0, None), (600, YESTERDAY + 180)],
+            suspend=[(0, None), (600, 0)]),
      [at("6h16m", 0), at("9h59m", 0), at("10h16m", 1)]),
     ("a missing suspend metric is quiet, and the page follows once it is back",
      series(**started, ok=unchanged, suspend=[(0, None), (600, 0)]),
@@ -102,6 +114,45 @@ cases = [
     ("a CronJob that has never succeeded pages for the run it started",
      series(**started, suspend=RUNNING),
      [at("5h59m", 0), at("6h16m", 1)]),
+    ("a failed night stays paged past the next start, until a run succeeds",
+     series(last=[(0, YESTERDAY), (240, FOUR), (1680, NEXT)], next=[(0, FOUR), (240, NEXT), (1680, NEXT + 86400)],
+            ok=[(0, YESTERDAY + 180), (1900, NEXT + 13200)], suspend=RUNNING),
+     [at("6h16m", 1), at("28h30m", 1), at("31h30m", 1), at("31h41m", 0), at("39h", 0)]),
+    ("a failed night after a run by hand the afternoon before still pages",
+     series(**started, ok=[(0, FOUR - 36000)], suspend=RUNNING),
+     [at("6h14m", 0), at("6h16m", 1)]),
+    ("a run never started after a run by hand the afternoon before still pages",
+     series(**never, ok=[(0, FOUR - 36000)], suspend=RUNNING),
+     [at("6h14m", 0), at("6h16m", 1)]),
+    ("a fresh install with no run yet is quiet until the first one is due",
+     series(next=[(0, FOUR)], suspend=RUNNING),
+     [at("3h", 0), at("6h14m", 0), at("6h16m", 1)]),
+    ("another CronJob and another namespace failing do not page this one",
+     series(last=[(0, YESTERDAY), (240, FOUR)], next=[(0, FOUR), (240, NEXT)], ok=[(0, YESTERDAY + 180), (244, FOUR + 180)], suspend=RUNNING)
+     + series(job="other-backup", **started, ok=unchanged, suspend=RUNNING)
+     + series(ns="other-prd", **started, ok=unchanged, suspend=RUNNING),
+     [at("6h16m", 0), at("20h", 0)]),
+    ("a lagging second report does not page a good night",
+     series(last=[(0, YESTERDAY), (240, FOUR)], next=[(0, FOUR), (240, NEXT)], ok=[(0, YESTERDAY + 180), (244, FOUR + 180)], suspend=RUNNING)
+     + lagging(),
+     [at("4h30m", 0), at("6h16m", 0), at("20h", 0)]),
+    ("a lagging second report neither hastens nor hides a failed night",
+     series(**started, ok=[(0, FOUR - 36000)], suspend=RUNNING) + lagging(),
+     [at("5h", 0), at("6h14m", 0), at("6h16m", 1), at("20h", 1)]),
+    ("a suspension one report has not caught up with is still a suspension",
+     series(**started, ok=unchanged, suspend=[(0, 1)]) + lagging(),
+     [at("6h16m", 0), at("20h", 0)]),
+    ("two reports of the same failed night page once",
+     series(**started, ok=[(0, FOUR - 36000)], suspend=RUNNING)
+     + series("ksm-b", **started, ok=[(0, FOUR - 36000)], suspend=RUNNING),
+     [at("6h14m", 0), at("6h16m", 1), at("20h", 1)]),
+    ("two reports of a CronJob that has never succeeded page once",
+     series(**started, suspend=RUNNING) + series("ksm-b", **started, suspend=RUNNING),
+     [at("5h59m", 0), at("6h16m", 1)]),
+    ("a success a little over a day old holds the page through the next start",
+     series(last=[(0, YESTERDAY), (240, FOUR), (1680, NEXT)], next=[(0, FOUR), (240, NEXT), (1680, NEXT + 86400)],
+            ok=[(0, FOUR - 10800)], suspend=RUNNING),
+     [at("6h16m", 1), at("28h30m", 1)]),
 ]
 
 yaml.safe_dump({"rule_files": ["rules.yaml"], "evaluation_interval": "1m",

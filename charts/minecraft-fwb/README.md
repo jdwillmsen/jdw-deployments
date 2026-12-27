@@ -1447,8 +1447,9 @@ not evidence on its own.
 ## Backup missed
 
 `JdwillmsenMinecraftBackupMissed` fires about 06:15 UTC when the 04:00 run has
-not succeeded: it failed, is still hanging, or was never started. The world has
-not been copied since the last run that did succeed.
+not succeeded: it failed, is still hanging, or was never started. Nothing is
+lost by that alone. What is at risk is the next loss: a restore now would go
+back to the last good archive, and players would lose what they did since.
 
 ```bash
 kubectl -n jdwillmsen-prd get cronjob jdwillmsen-minecraft-fwb-prd-backup
@@ -1461,6 +1462,23 @@ kubectl -n jdwillmsen-prd get jobs,pods | grep minecraft-fwb-prd-backup
   node that hung leaves a pod that only looks alive.
 - No Job for tonight and none running: check the CronJob's events.
 
-Do not delete archives or change the backup volume while finding out. The alert
-also clears when the next night's run starts, before that run has proved
-anything.
+Do not delete archives or change the backup volume while finding out.
+
+Once the cause is fixed, a run made by hand takes the backup and clears the
+alert:
+
+```bash
+kubectl -n jdwillmsen-prd create job --from=cronjob/jdwillmsen-minecraft-fwb-prd-backup \
+  backup-manual-$(date -u +%Y%m%d%H%M)
+```
+
+Do not run it:
+
+- while another backup Job is running: the CronJob's one-at-a-time rule does not
+  stop a Job made by hand;
+- while a world-loss or corruption alert is firing ([World chunk
+  loss](#world-chunk-loss)): it would add a damaged archive;
+- around the other jobs that use the world or its archives: the off-site copy
+  (05:10 UTC), the chunk census (05:40), the scheduled restart (16:40) and the
+  map's snapshot (20 past most hours);
+- with players on, if it can wait. Saving is paused while it copies.
