@@ -212,15 +212,20 @@ spec:
           # identity silently reset it, which is the failure mode to look for in
           # every rule of this shape.
           #
-          # The fix is one `max by` around the quantile: take each series' own
-          # median and then the largest of them, rather than comparing every
-          # series against only itself. Whichever exporter reported the week is
-          # the one that supplies the baseline, and a pod that arrived an hour
-          # ago cannot vouch for a week it was not there for.
+          # So the exporter pods are merged first, taking the larger report at
+          # each moment, and the median is taken of that one series. A median per
+          # pod with the largest winning also survived a move, but it let a pod
+          # that had seen only a compaction-inflated archive set the baseline
+          # for as long as those samples stayed in the window: up to 7 days of
+          # false paging.
           #
-          # max rather than min or avg: a played-in world grows, so of two
-          # overlapping reports the larger is the honest one, and a baseline
-          # that errs upward tightens the threshold instead of loosening it.
+          # The price, both only after a move: a drop of under 2% from the week's
+          # median goes unpaged even where it is over 2% under the new pod's own
+          # sizes, and a real loss stops paging once the merged median absorbs
+          # it, within 3.5 days, where the old pod's median held the page up to 7.
+          #
+          # Zeros are left out of the baseline. A pod with no state serves them,
+          # and days of them would otherwise drag the median down to nothing.
           # Why 0.98: across the healthy archives measured, the newest read
           # 1.0000 to 1.0394 of the week's median and a compaction read 1.0111,
           # while the one real loss read 0.9453. Two percent sits well clear of
@@ -253,8 +258,8 @@ spec:
           expr: |
             max by (namespace, backup_job, artifact) (
               (
-                  max by (namespace, backup_job, artifact) (
-                    quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
+                  quantile_over_time(0.5,
+                    max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"} > 0)[{{ .Values.worldIntegrity.archive.baselineWindow }}:5m]
                   )
                     - on (namespace, backup_job, artifact) group_right
                   backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}
@@ -263,8 +268,8 @@ spec:
               (
                 backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}
                   < on (namespace, backup_job, artifact) group_left
-                  max by (namespace, backup_job, artifact) (
-                    quantile_over_time(0.5, backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}[{{ .Values.worldIntegrity.archive.baselineWindow }}])
+                  quantile_over_time(0.5,
+                    max by (namespace, backup_job, artifact) (backup_last_artifact_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"} > 0)[{{ .Values.worldIntegrity.archive.baselineWindow }}:5m]
                   ) * {{ .Values.worldIntegrity.archive.tolerance }}
               )
               and on (namespace, backup_job, artifact, instance, pod)
@@ -285,17 +290,16 @@ spec:
             description: >-
               The newest world archive is more than
               {{ subf 1.0 .Values.worldIntegrity.archive.tolerance | mulf 100 | printf "%.0f" }}% smaller
-              than the median of those taken in the past
-              {{ .Values.worldIntegrity.archive.baselineWindow }}. A world that is
-              played in grows; it does not shrink, and it does not fall below its own
-              recent middle. Treat this as data loss until proven otherwise and do not
-              let the next backup rotate the good one away. A LevelDB compaction does
-              not produce this: it inflates one archive rather than shrinking the next,
-              and the median baseline already absorbs that. The chunk-loss alerts above
-              answer the same question within 15 minutes instead of a day; this one
-              still earns its place because it reads the archive rather than the live
-              world. Restore procedure: charts/minecraft-fwb/README.md,
-              "World chunk loss".
+              than the middle size of the past
+              {{ .Values.worldIntegrity.archive.baselineWindow }}. Treat it as data
+              loss until shown otherwise. First suspend the CronJob
+              {{ include "backup.name" . }} so the next run cannot rotate a good
+              archive away. Then look for "Corruption: N missing files" in the
+              server log and check the map's chunk count. If both are clean,
+              compare the two backups' save-time file lists: a compaction
+              rewrites tables at about the same total size, a loss removes them.
+              This page stops by itself within about 3.5 days even if nothing was
+              repaired. Steps: charts/minecraft-fwb/README.md, "World chunk loss".
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
         - alert: JdwillmsenMinecraftWorldArchiveUnquiesced
           # One unquiesced archive is enough: from 2026-11-19 to 11-22 four nights

@@ -137,6 +137,26 @@ groups:
         for: 15m
         labels:
           severity: critical
+      - alert: PerPodWorldArchiveShrank
+        expr: |
+          max by (namespace, backup_job, artifact) (
+            (
+              max by (namespace, backup_job, artifact) (quantile_over_time(0.5, backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"}[7d]))
+                - on (namespace, backup_job, artifact) group_right
+              backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"}
+            )
+            and on (namespace, backup_job, artifact, instance)
+              (backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"}
+                < on (namespace, backup_job, artifact) group_left
+                max by (namespace, backup_job, artifact) (quantile_over_time(0.5, backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"}[7d])) * 0.98)
+            and on (namespace, backup_job, artifact, instance)
+              (backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"} > 0)
+            and on (namespace, backup_job, artifact, instance)
+              (backup_state_reported{backup_job="minecraft-fwb-backup", artifact="world"} == 1)
+          )
+        for: 15m
+        labels:
+          severity: critical
 EOF
 
 # The chunk, corruption and census cases. Evaluated every minute because that
@@ -692,7 +712,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "28650017"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 168h30m
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -706,7 +726,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "28650017"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # The control. This is the expression the alert shipped with, on the same
       # fixture, saying nothing at the two times above and at the time the real
@@ -774,7 +794,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "19304010"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -797,7 +817,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "20000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 171h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -811,7 +831,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "60000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -838,7 +858,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 168h30m
         alertname: CrossPodWorldArchiveShrank
@@ -868,7 +888,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 170h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -882,7 +902,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -911,7 +931,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "21190489"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 185h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -925,7 +945,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "21190489"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -963,7 +983,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 192h30m
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -977,7 +997,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 200h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -991,7 +1011,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the median of those taken in the past 7d. A world that is played in grows; it does not shrink, and it does not fall below its own recent middle. Treat this as data loss until proven otherwise and do not let the next backup rotate the good one away. A LevelDB compaction does not produce this: it inflates one archive rather than shrinking the next, and the median baseline already absorbs that. The chunk-loss alerts above answer the same question within 15 minutes instead of a day; this one still earns its place because it reads the archive rather than the live world. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   # A size is judged only beside the state its own exporter pod reports. Here a
@@ -1131,5 +1151,532 @@ tests:
 EOF
 
 ( cd "$work" && promtool test rules tests-archive-pending.yaml ) || fail "world-archive pending-time tests did not pass"
+
+# The baseline is where the two forms differ: one median of the pods merged,
+# against a median per pod with the largest winning. PerPod is the second, kept
+# as the control. Each series runs to 504h, which is two weeks past the event at
+# 168h and past the last time either form is still firing, so a duration stated
+# here is where the page ended and not where the fixture did.
+cat > "$work/tests-archive-baseline.yaml" <<'EOF'
+rule_files:
+  - rules.yaml
+  - legacy.yaml
+evaluation_interval: 4m
+tests:
+  - interval: 4m
+    name: ordinary growth across a pod change pages neither form
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 401000000+0x359 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x359 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2879 402000000+0x1799 404000000+0x2879 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2879 1+0x1799 1+0x2879 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 192h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 240h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 400h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 192h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 240h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 400h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: compaction on a new pod first day pages only the per-pod form, for 23h
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 410400000+0x359 399300000+0x4679 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 1+0x359 1+0x4679 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 192h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 204h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 240h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 288h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 192h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 215h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 216h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a short-lived pod that saw only an inflated archive held the per-pod form for 7 days
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 410400000+0x14 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 1+0x14 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="c"}'
+        values: '_x2534 399300000+0x5024 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="c"}'
+        values: '_x2534 1+0x5024 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 169h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 181h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 217h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 265h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 169h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 336h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 337h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a pod change just before compaction settles held the per-pod form for 7 days
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 410400000+0x359 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 1+0x359 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="c"}'
+        values: '_x2879 399300000+0x4679 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="c"}'
+        values: '_x2879 1+0x4679 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 192h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 204h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 240h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 288h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 192h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 359h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 360h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a large loss with no pod change pages both until the median absorbs it
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 300000000+0x5039 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x5039 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a small loss of 2.5% pages both the same
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 390000000+0x5039 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x5039 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a loss with a pod change 0h later stops at 84h, not 168h
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 300000000+0x5039 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 1+0x5039 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 335h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 336h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a loss with a pod change 24h later stops at 84h, not 144h
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 300000000+0x359 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x359 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2879 300000000+0x4679 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2879 1+0x4679 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 311h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 312h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a loss with a pod change 48h later stops at 84h, not 120h
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 300000000+0x719 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x719 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x3239 300000000+0x4319 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x3239 1+0x4319 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 287h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 288h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a loss with a pod change 72h later stops at 84h, not 96h
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 300000000+0x1079 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x1079 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x3599 300000000+0x3959 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x3599 1+0x3959 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 251h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 252h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 263h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 264h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: the one miss, a new pod reads higher and the drop is under 2% of the week
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 412000000+0x719 398000000+0x4319 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 1+0x719 1+0x4319 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 216h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 228h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 264h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 312h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 216h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 263h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: days of placeholder zeros after a pod change do not hide the loss that follows
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 stale'
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 0+0x1349 300000000+0x3689 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="b"}'
+        values: '_x2519 0+0x1349 1+0x3689 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 240h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 258h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 258h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: no size metric pages neither form
+    input_series:
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x5039 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 200h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 200h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: no state metric pages neither form
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 300000000+0x5039 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 200h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 168h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 200h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+  - interval: 4m
+    name: a metric that disappears during a loss takes the page with it
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 300000000+0x149 stale'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2519 1+0x149 stale'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 177h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 179h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 177h30m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 179h30m
+        exp_samples: [{value: 0}]
+      - expr: 'count(ALERTS{alertname="PerPodWorldArchiveShrank",alertstate="firing"}) or vector(0)'
+        eval_time: 503h30m
+        exp_samples: [{value: 0}]
+EOF
+
+( cd "$work" && promtool test rules tests-archive-baseline.yaml ) || fail "world-archive baseline tests did not pass"
 
 echo "PASS: chunk loss pages within one census, survives the map pod going away and the server regenerating the ground, the corruption line outlives the restart it causes, a growing world pages nothing, and the archive baseline no longer resets when the exporter pod moves"
