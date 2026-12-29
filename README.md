@@ -767,12 +767,18 @@ remove <env>/<name>: <reason>   # entry removed or renamed, or the whole file de
 move <env>/<name>: <reason>     # namespace or chartPath changed
 ```
 
-Only lines the change adds count, so keep the old ones; rewording one adds
-nothing. Before you remove a game server, save its world: the volume may go
+Delete the chart folder in the same change if no other app uses it: another
+check fails on a chart without an app. Only lines the change adds count, so
+keep the old ones; rewording one adds nothing, and reverting a move needs a new
+`move` line. Before you remove a game server, save its world: the volume may go
 with the app.
 
 If `main` holds a file that cannot be read, add `repair <path>: <reason>` with
 the fix. It is then compared with its last readable version.
+
+Two things it does not see: values files taken out of an entry, which can drop
+parts of an app, and a pull request moved to another base branch without a new
+push, which keeps its old result.
 
 ## Working on a chart
 
