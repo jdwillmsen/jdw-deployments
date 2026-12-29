@@ -755,6 +755,25 @@ is the runbook, and covers what runs automatically (scaling the server down,
 extracting onto a scratch PVC) versus what stays a manual, deliberate step
 (promoting a verified restore onto the live world).
 
+## Removing, renaming or moving an app
+
+Argo CD deletes an application and its workloads when its entry leaves
+`argocd/<env>/config.yaml`, the game servers included. So CI
+(`validate-config`) fails unless the same change adds a line to
+`argocd/removals.txt`:
+
+```
+remove <env>/<name>: <reason>   # entry removed or renamed, or the whole file deleted
+move <env>/<name>: <reason>     # namespace or chartPath changed
+```
+
+Only lines the change adds count, so keep the old ones; rewording one adds
+nothing. Before you remove a game server, save its world: the volume may go
+with the app.
+
+If `main` holds a file that cannot be read, add `repair <path>: <reason>` with
+the fix. It is then compared with its last readable version.
+
 ## Working on a chart
 
 Dependencies are declared in `Chart.yaml`, pinned by `Chart.lock`, and the
