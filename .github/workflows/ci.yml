@@ -106,6 +106,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
+        with:
+          # The removal check reads the commit this change is compared against.
+          fetch-depth: 0
+
+      # Argo CD deletes an app and its workloads when its entry disappears, and
+      # an emptied list is valid input to the loop below.
+      - name: Reject undeclared application removals
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 tools/check-app-removal.py --event "$GITHUB_EVENT_NAME" --before "$BEFORE_SHA"
 
       # The ApplicationSet generates one Application per entry here, so a typo
       # in a chartPath or a valueFiles entry becomes a failed sync rather than

@@ -104,6 +104,7 @@ g_vendored_dependencies() {
 g_validate_config() {
   need yq || return 1
   local rc=0 config apps i name ns chart_path value_files j vf
+  python3 tools/check-app-removal.py --event workflow_dispatch || rc=1
   for config in argocd/*/config.yaml; do
     echo "Validating $config..."
     apps=$(yq '.apps | length' "$config")
