@@ -4,6 +4,9 @@ kind: CronJob
 metadata:
   name: {{ include "census.name" . }}
   namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- /* A failed census raises its own job alert. Counting it in app health as well pages a second time, as critical. */}}
+    argocd.argoproj.io/ignore-healthcheck: "true"
 spec:
   schedule: {{ .Values.census.schedule | quote }}
   concurrencyPolicy: Forbid

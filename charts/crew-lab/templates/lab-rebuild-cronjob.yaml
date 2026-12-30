@@ -61,6 +61,9 @@ kind: CronJob
 metadata:
   name: {{ $name }}
   namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- /* A failed rebuild raises its own job alert. Counting it in app health as well pages a second time, as critical. */}}
+    argocd.argoproj.io/ignore-healthcheck: "true"
 spec:
   schedule: {{ .Values.labRebuild.schedule | quote }}
   concurrencyPolicy: Forbid
