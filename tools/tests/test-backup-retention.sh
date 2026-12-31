@@ -57,7 +57,7 @@ def make(counts, quiesced=None, size=10):
 
 def run(d, *extra, keep=14, hard_max=20):
     p = subprocess.run([sys.executable, "-I", SCRIPT, "trim", "--dir", d, "--keep", str(keep), "--hard-max", str(hard_max),
-                        "--metrics-out", d + "/m.txt", *extra], capture_output=True, text=True)
+                        "--monthly-months", "0", "--metrics-out", d + "/m.txt", *extra], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     left = sorted(f[4:12] for f in os.listdir(d) if f.endswith(".tar.gz"))
     return left, p.stdout + p.stderr, open(d + "/m.txt").read()

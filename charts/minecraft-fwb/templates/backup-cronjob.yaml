@@ -118,6 +118,8 @@ spec:
                   value: {{ .Values.backup.retention.protectPercent | quote }}
                 - name: RETENTION_REGRESS_PCT
                   value: {{ .Values.backup.retention.regressPercent | quote }}
+                - name: RETENTION_MONTHLY_MONTHS
+                  value: {{ .Values.backup.retention.monthlyKeepMonths | quote }}
                 - name: CENSUS_MAX_AGE_SECONDS
                   value: {{ .Values.backup.retention.censusMaxAgeSeconds | quote }}
                 # Empty when there is no map: the archives are then recorded
@@ -481,6 +483,7 @@ spec:
                   python3 -I /opt/retention/backup-retention.py trim --budget-only --quiet \
                     --dir /backup --keep "$KEEP" --hard-max "$RETENTION_HARD_MAX" \
                     --budget-bytes "$RETENTION_BUDGET_BYTES" --reserve-bytes "$((STAGED * 2))" \
+                    --min-bytes "$MIN_BYTES" --monthly-months "$RETENTION_MONTHLY_MONTHS" \
                     --baseline "$BASELINE" --backfill /tmp/chunks-backfill.txt \
                     --job "$BACKUP_JOB" || echo "WARNING: pre-build space trim failed, continuing" >&2
                   AVAIL="$(df -Pk /backup | awk 'NR==2 {print $4 * 1024}')"
@@ -564,12 +567,13 @@ spec:
                     --dir /backup --keep "$KEEP" --hard-max "$RETENTION_HARD_MAX" \
                     --budget-bytes "$RETENTION_BUDGET_BYTES" \
                     --protect-pct "$RETENTION_PROTECT_PCT" --regress-pct "$RETENTION_REGRESS_PCT" \
+                    --min-bytes "$MIN_BYTES" --monthly-months "$RETENTION_MONTHLY_MONTHS" \
                     --lost "$LOST" --baseline "$BASELINE" --backfill /tmp/chunks-backfill.txt \
                     --job "$BACKUP_JOB" --metrics-out /tmp/archive-metrics.txt || RETENTION_FAILED=1
                   if [[ "$RETENTION_FAILED" -eq 1 ]]; then
                     echo "WARNING: retention failed, nothing more was deleted; carrying the previous per-archive metrics forward" >&2
                     kubectl get configmap "$METRICS_CM" -n "$NS" --ignore-not-found -o jsonpath='{.data.metrics\.txt}' 2>/dev/null \
-                      | grep -E '^(# (HELP|TYPE) )?backup_(archive_|last_artifact_chunks|newest_archive_counted|world_lost_chunks|retention_(held|archives|budget|deleted))' \
+                      | grep -E '^(# (HELP|TYPE) )?backup_(archive_|nightly_archive_bytes|monthly_|last_artifact_chunks|newest_archive_counted|world_lost_chunks|retention_(held|archives|budget|deleted))' \
                       > /tmp/archive-metrics.txt || : > /tmp/archive-metrics.txt
                   fi
                   {

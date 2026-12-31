@@ -429,7 +429,15 @@ spec:
           expr: |
             (
               max by (namespace, backup_job, artifact) (backup_archive_total_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
-                > 0.95 * max by (namespace, backup_job, artifact) (backup_retention_budget_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+                > 0.95 * (
+                  max by (namespace, backup_job, artifact) (backup_retention_budget_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+                  +
+                  (
+                    max by (namespace, backup_job, artifact) (backup_monthly_archive_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+                    or
+                    max by (namespace, backup_job, artifact) (backup_retention_budget_bytes{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}) * 0
+                  )
+                )
             )
             or
             (
@@ -444,11 +452,40 @@ spec:
           annotations:
             summary: Minecraft world backup claim is nearly full
             description: >-
-              The retained archives are within 5% of backup.retention.budgetBytes,
-              or the claim has under 10% free. Past the budget the oldest
-              unprotected archive is deleted; a claim that actually fills fails
-              every backup. Find why retention is held (README, "Backup
-              retention") or raise backup.size.
+              The retained archives are within 5% of backup.retention.budgetBytes
+              plus the monthly copies, or the claim has under 10% free. Past the
+              budget the oldest unprotected nightly archive is deleted; a claim
+              that actually fills fails every backup. Find why retention is held
+              (README, "Backup retention") or raise backup.size.
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#backup-retention"
+        {{- if gt (int .Values.backup.retention.monthlyKeepMonths) 0 }}
+        - alert: JdwillmsenMinecraftWorldMonthlyBackupMissing
+          # A month with no kept copy is silent until someone needs a restore
+          # older than the nightly window. From day 7 this month must have one;
+          # before that, last month, so a month that ended empty is not
+          # forgotten on the 1st. The month is worked out here and not in the
+          # job, whose numbers may be from before the month changed.
+          expr: |
+            (
+              max by (namespace, backup_job, artifact) (backup_monthly_newest_month{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"})
+                < scalar(year() * 12 + month() - (day_of_month() < bool 7))
+            )
+            and
+              max by (namespace, backup_job, artifact) (backup_state_reported{namespace="{{ .Release.Namespace }}", backup_job="{{ include "backup.name" . }}", artifact="world"}) == 1
+          for: 1h
+          labels:
+            severity: warning
+            namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
+          annotations:
+            summary: Minecraft world has no monthly backup copy for a month
+            description: >-
+              No nightly archive of this month, or of last month in its first
+              week, passed the size and chunk-count checks and was kept as the
+              monthly copy. Nightly archives still rotate after backup.keep
+              days. README, "Backup retention". Restore procedure:
+              docs/minecraft-fwb-restore-runbook.md.
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/minecraft-fwb-restore-runbook.md"
+        {{- end }}
 {{- end }}
 {{- end }}
