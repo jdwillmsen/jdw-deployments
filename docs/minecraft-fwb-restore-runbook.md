@@ -162,6 +162,24 @@ README, [Backup retention](../charts/minecraft-fwb/README.md#backup-retention).
 Archives from before the job recorded counts have none; give them one in the
 retention acknowledgement ConfigMap described there.
 
+### Restore a monthly copy
+
+Nightly archives older than `backup.keep` (14) are gone. For a month still
+inside the last 12, the kept copy is the same kind of file,
+`fwb-<UTC timestamp>.tar.gz`, on the same backup claim. It is marked in the
+sidecar, not renamed:
+
+```bash
+kubectl -n $N exec backup-reader -- sh -c 'grep -l "^monthly=" /backup/fwb-????????T??????Z.tar.gz.meta'
+kubectl -n $N exec backup-reader -- grep -H "^monthly=\|^chunks=\|^quiesced=" /backup/fwb-20261201T040059Z.tar.gz.meta
+```
+
+Use the reader pod from [Pick the archive](#pick-the-archive). Prefer a
+monthly copy whose `.meta` has `quiesced=1` and a `chunks=` line. Then restore
+it exactly as a nightly archive: set `ARCHIVE` to that `fwb-<stamp>.tar.gz`
+name in [Step 1](#step-1--run-the-restore-job) and continue through verify and
+promote. A monthly copy older than 12 months is not kept.
+
 ### Record what production runs now
 
 The verify step must boot the restored world on exactly the server production

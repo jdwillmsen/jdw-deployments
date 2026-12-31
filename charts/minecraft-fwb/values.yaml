@@ -698,6 +698,11 @@ backup:
     regressPercent: 2
     # A census older than this is not the world the archive was copied from.
     censusMaxAgeSeconds: 3600
+    # One good nightly archive per calendar month, kept this many months on top
+    # of what keep, hardMax and the byte budget allow. 0 disables, and the
+    # copies already kept then go with the next nightly trim, like any other
+    # old archive.
+    monthlyKeepMonths: 12
   # Floor for a plausible archive. The world is ~590 MB raw and compresses to
   # roughly 700 MB with the rest of the level, so anything under 100 MB means
   # the copy went wrong — which is the failure the VM's backup hid by writing

@@ -210,6 +210,26 @@ A hold is bounded twice, because a full claim fails every backup: by
 the render). Past either, the oldest unprotected archive beyond the newest
 `keep` goes anyway. Protected archives never do.
 
+The first nightly archive of each UTC month that passed the size floor
+(`backup.minBytes`) and has a chunk count is marked `monthly=YYYYMM` in its
+`.meta` and kept for `backup.retention.monthlyKeepMonths` (12). If the first
+night fails those checks, the next good night of that month is taken.
+The rules above pick what to delete as if nothing were kept monthly, and a
+monthly copy is then taken off that list. So it never costs a nightly archive
+its place, and `keep`, `hardMax` or the byte budget can be exceeded by the
+monthly copies. A copy is deleted only after those 12 months. An expired copy goes in the
+post-backup trim, and stays on the claim for as long as retention is held or
+the copy is a protected archive. Setting it to 0 turns this off, and the next
+trim then deletes the copies already kept, like any other old archive: move
+them aside first if they are still wanted. The files stay
+`fwb-<stamp>.tar.gz` on the backup claim; restore one the same way as a
+nightly archive ([restore runbook](../../docs/minecraft-fwb-restore-runbook.md)).
+`backup_monthly_newest_month` is the month of the newest copy (year*12+month);
+`JdwillmsenMinecraftWorldMonthlyBackupMissing` warns from day 7, and in the
+first week if last month has none. Space for 12 monthly copies on the 30Gi
+claim is in `docs/minecraft-fwb-monthly-backup-space.md`. The claim size is
+unchanged until that growth is approved.
+
 **Sizing.** The claim is 30Gi (32.21 GB). A run also needs the staging copy and
 the `.partial` on the same claim, each about the archive's size. At 819 MB an
 archive, 20 archives plus both is 18.1 GB, 56% of the claim, and the archive
@@ -220,10 +240,18 @@ budget, not `hardMax`, holds about 18 archives at that size, because the job
 reserves twice the staged size before building. Before it builds the
 archive the job trims to the budget less twice the staged size, and refuses to
 start the `tar` if the claim has less free space than the staged world, so a
-full claim cannot lock itself. `JdwillmsenMinecraftWorldBackupClaimFilling`
-warns when the archives are within 5% of the budget or the claim reports under
-10% free (an NFS claim may not report its quota, hence both). Raise
-`backup.size` before raising `hardMax` or the budget.
+full claim of nightly archives cannot lock itself; monthly copies are never
+deleted to make room, so the claim must be sized for them. `JdwillmsenMinecraftWorldBackupClaimFilling`
+warns when the archives are within 5% of the budget plus the monthly copies,
+or the claim reports under 10% free (an NFS claim may not report its quota,
+hence both). Raise `backup.size` before raising `hardMax` or the budget.
+
+An archive whose `.meta` is there but cannot be read is kept that night.
+
+After an accepted world shrink, a monthly copy from before it stays on the claim
+for up to a year. On a night the acknowledgement cannot be read, that copy makes
+`JdwillmsenMinecraftWorldArchiveChunksDropped` fire falsely. Look for "could not
+read" in the backup job's log before restoring anything.
 
 If the acknowledgement ConfigMap cannot be read, the job deletes only what the
 byte budget needs that night and nothing for age or count. If the retention step
@@ -1438,6 +1466,7 @@ tools/tests/test-world-restore.sh            # what the restore tool's pods may 
 tools/tests/test-hold-wedge-watchdog.sh      # each gate that holds back killing a server stuck mid-stop
 tools/tests/test-save-hold.sh                # the lock every pauser and stopper shares, and its wiring
 tools/tests/test-backup-offsite.sh           # the off-site copy's guards, run in the pinned rclone image
+tools/tests/test-backup-monthly.sh           # monthly copies: choose, skip a bad night, expire after 12 months
 ```
 
 Every `tools/tests/test-*.sh` is discovered and run by CI. The alert suites skip
