@@ -1292,7 +1292,9 @@ nightly restart, a crash, an OOM kill) TIME_WAIT sockets from the old process
 can make that bind fail silently, and the server then runs for hours with
 nothing listening. `listenerWatchdog` (`templates/listener-watchdog.yaml`)
 stops the server again once the sockets have expired; `JdwillmsenMinecraftUnreachable`
-is what pages if it does not recover. `crew-lab` has the same watchdog;
+is what pages if it does not recover. A run that cannot read the server pod
+from the API logs `state_unknown`, fails its Job and touches nothing. `crew-lab`
+has the same watchdog;
 `proving-grounds` and `fwb-seed` have none.
 
 The `crew-lab`, `proving-grounds` and `fwb-seed` charts share the probe
