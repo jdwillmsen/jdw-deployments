@@ -1,6 +1,7 @@
 {{- if and .Values.crew.enabled .Values.crew.route.enabled }}
-# Sign-in, the operator work API and jobs are the only writes, and crew-control
-# authenticates both. View-only otherwise: the public hostname reaches
+# Sign-in, places, work, jobs, saved views and themes, alert mutes and the drain
+# controls are the only writes, and crew-control authenticates each. View-only
+# otherwise: the public hostname reaches
 # crew-control, which serves the console and proxies only each unit's camera and state. The units' task
 # API shares their port and must never be routed here, and neither are
 # /metrics or the probes. Rules are allow-listed paths rather than a catch-all
@@ -71,6 +72,23 @@ spec:
             type: RegularExpression
             value: /v1/units/[^/]+/lifecycle$
           method: GET
+        # An operator's drain controls; crew-control asks for sign-in on all of
+        # them. The units' own phase, hello and chest posts stay unrouted.
+        # The gateway stops at the first pattern that fits a path and answers
+        # 404 if the method is not that pattern's, so a path with two methods
+        # lists one pattern twice and no other pattern may cover it.
+        - path:
+            type: RegularExpression
+            value: /v1/units/[^/]+/drain$
+          method: GET
+        - path:
+            type: RegularExpression
+            value: /v1/units/[^/]+/drain$
+          method: POST
+        - path:
+            type: RegularExpression
+            value: /v1/units/[^/]+/(undrain|retry|offboard/abandon-return)$
+          method: POST
         # Exact: POST /v1/events/prune is an operator write and stays unrouted.
         - path:
             type: Exact
@@ -89,6 +107,10 @@ spec:
         - path:
             type: RegularExpression
             value: /v1/alerts/[^/]+/(ack|mute)$
+        - path:
+            type: RegularExpression
+            value: /v1/alerts/rules/[^/]+/mute$
+          method: POST
         # The explorer answers operators only (and rejects anyone else with
         # 401), so a prefix is safe.
         - path:
