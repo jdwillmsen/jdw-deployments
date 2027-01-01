@@ -17,12 +17,12 @@ render() {
     -f "$chart/values.yaml" -f "$chart/values-prd.yaml" \
     -f "$chart/values-console-bridge.yaml" -f "$chart/values-map-pack.yaml" "$@"
 }
-render >"$work/off.yaml"
-render --set map.rendererCopy.enabled=true >"$work/on.yaml"
+render --set map.rendererCopy.enabled=false >"$work/off.yaml"
+render >"$work/on.yaml"
 [ "$(grep -c 'renderer-copy\|renderer-check\|renderer-restore' "$work/off.yaml" || :)" = 0 ] ||
-  fail "something of the renderer copy renders by default"
+  fail "something of the renderer copy renders with the switch off"
 echo "ok: nothing renders while the switch is off"
-render --set map.rendererCopy.enabled=true --set map.rendererCopy.secretStore.name=other \
+render --set map.rendererCopy.secretStore.name=other \
   --set map.rendererCopy.secretStore.kind=SecretStore --set map.rendererCopy.endpoint=https://moved.invalid >"$work/moved.yaml"
 grep -A2 'secretStoreRef:' "$work/moved.yaml" | grep -q 'name: other' || fail "the store is not a setting"
 grep -q 'https://moved.invalid' "$work/moved.yaml" || fail "the address is not a setting"
@@ -44,6 +44,11 @@ def expect(what, got, want):
 expect('the jobs add objects and change no other, so no pod restarts',
        (sorted(k for k in off if off[k] != on.get(k)), sorted(k[0] for k in set(on) - set(off))),
        ([], ['ConfigMap', 'CronJob', 'CronJob', 'ExternalSecret']))
+
+secret = on['ExternalSecret', 'jdwillmsen-minecraft-fwb-prd-map-renderer-copy']
+stores = {d['spec']['secretStoreRef']['name'] for (k, n), d in off.items() if k == 'ExternalSecret' and 'secretStoreRef' in d['spec']}
+expect("the key comes from a store the chart's other secrets use",
+       (secret['spec']['secretStoreRef']['kind'], secret['spec']['secretStoreRef']['name'] in stores), ('ClusterSecretStore', True))
 
 for mode in ('check', 'restore'):
     cron = on['CronJob', f'jdwillmsen-minecraft-fwb-prd-map-renderer-{mode}']['spec']
