@@ -29,11 +29,12 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Most crew units are offline
+            summary: "Most crew lab bots are offline"
             description: >-
-              More than {{ mulf .Values.crew.control.offlineAlert.fraction 100 | int }}% of crew units
-              have been offline for {{ .Values.crew.control.offlineAlert.for }}. After a lab server
-              restart this usually means the Bedrock version moved past what
-              crew's gophertunnel decodes: read the server's `Version:` line,
-              then re-pin minecraft-bedrock.minecraftServer.version and crew.image.tag.
+              Only the crew lab is affected: more than {{ mulf .Values.crew.control.offlineAlert.fraction 100 | int }}% of the bots have been offline
+              for {{ .Values.crew.control.offlineAlert.for }}. Nothing tonight; open the runbook in
+              the morning.
+            action: "Nothing tonight; open the runbook in the morning."
+            resolved_summary: "Most crew lab bots are back online"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#most-crew-lab-bots-are-offline"
 {{- end }}

@@ -30,6 +30,11 @@ data:
               tenant: jdwillmsen
               namespace: {{ .Release.Namespace }}
             annotations:
-              summary: "A passkey was added to the FWB map (from the log)"
-              description: "The map logged a confirmed passkey in the last 15 minutes. If nobody you know added one, the player it belongs to should type !map logout in the game."
+              summary: "A new admin sign-in key was added to the FWB map"
+              description: >-
+                The map log shows a new passkey for the admin pages in the last 15 minutes. If nobody
+                you know added it, open the runbook now.
+              action: "If nobody you know added it, open the runbook now."
+              resolved_summary: "No new FWB map admin key has been added recently"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map"
 {{- end }}

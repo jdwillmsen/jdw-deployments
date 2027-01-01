@@ -51,13 +51,11 @@ tests:
               namespace: jdwillmsen-prd
               table: event
             exp_annotations:
-              summary: crew-control retention prune is failing
-              description: >-
-                The latest event prune pass failed and has kept failing for
-                2h, so rows past retention are piling up. Read the
-                crew-control log for `event_prune_failed`; a timeout means
-                the delete outgrew its budget (internal/prune defaults) or the database is
-                overloaded.
+              summary: "The crew console is not clearing out its old records"
+              description: "Only the crew lab database is affected: the event cleanup has kept failing for 2h. Nothing tonight; open the runbook in the morning."
+              action: "Nothing tonight; open the runbook in the morning."
+              resolved_summary: "The crew console is clearing out old records again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-clearing-out-its-old-records"
   # One failed pass, cleared by the retry an hour later: no page.
   - interval: 1m
     input_series:

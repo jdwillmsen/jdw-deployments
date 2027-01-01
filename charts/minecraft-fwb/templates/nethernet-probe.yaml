@@ -59,12 +59,13 @@ spec:
             severity: critical
             namespace: {{ .Release.Namespace }}
           annotations:
-            summary: Minecraft FWB is not accepting connections
+            summary: "Players cannot connect to FWB"
             description: >-
-              The NetherNet signaling port {{ .Values.netherNet.probe.target }}
-              has refused or timed out for 5 minutes. This is the port players
-              dial, and while the server runs on NetherNet it is the only check
-              covering it -- the kubelet probes are RakNet and are switched off.
+              No one can reach FWB: the port players connect to has not answered for 5 minutes. Open
+              the runbook and check the server, without deleting or restarting anything.
+            action: "Open the runbook and check the server, without deleting or restarting anything."
+            resolved_summary: "Players can connect to FWB again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-connect-to-fwb"
         # The probe failing to run at all is its own failure, and a silent one:
         # `== 0` never matches a series that has stopped being produced.
         - alert: JdwillmsenMinecraftProbeMissing
@@ -75,9 +76,11 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB reachability probe is not reporting
+            summary: "The FWB connection check has stopped reporting"
             description: >-
-              No probe_success series for this server for 15 minutes, so the
-              alert above cannot fire whatever the server is doing. Check the
-              Probe object and the blackbox exporter.
+              Players may be fine, but for 15 minutes nothing has been checking whether they can
+              connect. Try to join FWB; if you get in, this can wait until morning.
+            action: "Try to join FWB; if you get in, this can wait until morning."
+            resolved_summary: "The FWB connection check is reporting again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-connection-check-has-stopped-reporting"
 {{- end }}

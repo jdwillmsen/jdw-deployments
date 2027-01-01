@@ -79,8 +79,11 @@ tests:
               namespace: jdwillmsen-prd
               tenant: jdwillmsen
             exp_annotations:
-              summary: "Minecraft FWB join probe reads joinable but has stopped checking"
-              description: "No handshake has completed for more than 3 minutes while mc_joinprobe_joinable still reads 1, so the reading is old and JdwillmsenMinecraftUnjoinable cannot fire. This says nothing about the server. Check the join-probe pod's log; replacing that pod, not the server's, starts the probe again."
+              summary: "The FWB join check is stuck and still says all is well"
+              description: "Players may be fine, but no check has succeeded for over 3 minutes while it still reads joinable, so a real outage would not alert. Try to join FWB, then open the runbook."
+              action: "Try to join FWB, then open the runbook."
+              resolved_summary: "The FWB join check is working again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-is-stuck-and-still-says-all-is-well"
       - eval_time: 60m
         alertname: JdwillmsenMinecraftUnjoinable
         exp_alerts: []
@@ -103,8 +106,11 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB cannot be joined"
-              description: "The join probe has not completed a session handshake for 10m. Over NetherNet it checks that the signaling endpoint answers and not the gameplay UDP route or a login, so a green probe does not prove a player can join; agent session staleness covers that half. mc_joinprobe_stage says how far it got (0 unreachable, 1 answered the ping, 2 refused the session) and mc_joinprobe_play_status carries the server's own reason when it refused -- 2 means the server is older than the client it was asked about, which is the version skew that locked everyone out in September 2026."
+              summary: "Players cannot join FWB"
+              description: "Players are likely locked out: the join check has failed more often than it worked over the last 10m. Try to join FWB yourself, then open the runbook."
+              action: "Try to join FWB yourself, then open the runbook."
+              resolved_summary: "Players can join FWB again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-join-fwb"
       - eval_time: 30m
         alertname: JdwillmsenMinecraftJoinProbeStale
         exp_alerts: []
@@ -178,8 +184,11 @@ tests:
               tenant: jdwillmsen
               pod: old
             exp_annotations:
-              summary: "Minecraft FWB join probe reads joinable but has stopped checking"
-              description: "No handshake has completed for more than 3 minutes while mc_joinprobe_joinable still reads 1, so the reading is old and JdwillmsenMinecraftUnjoinable cannot fire. This says nothing about the server. Check the join-probe pod's log; replacing that pod, not the server's, starts the probe again."
+              summary: "The FWB join check is stuck and still says all is well"
+              description: "Players may be fine, but no check has succeeded for over 3 minutes while it still reads joinable, so a real outage would not alert. Try to join FWB, then open the runbook."
+              action: "Try to join FWB, then open the runbook."
+              resolved_summary: "The FWB join check is working again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-is-stuck-and-still-says-all-is-well"
       - eval_time: 32m
         alertname: JdwillmsenMinecraftJoinProbeStale
         exp_alerts: []
@@ -205,8 +214,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB join probe is not reporting"
-              description: "No mc_joinprobe_joinable series for 15 minutes, so the alert above cannot fire whatever the server is doing. Check the join-probe Deployment and its ServiceMonitor."
+              summary: "The FWB join check has stopped reporting"
+              description: "Players may be fine, but for 15 minutes nothing has been checking whether they can join. Try to join FWB, then open the runbook."
+              action: "Try to join FWB, then open the runbook."
+              resolved_summary: "The FWB join check is reporting again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-has-stopped-reporting"
 EOT
 
 (cd "$work" && promtool test rules tests.yaml) || fail "the join probe alerts do not behave as described"

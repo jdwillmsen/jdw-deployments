@@ -21,8 +21,13 @@ spec:
             tenant: jdwillmsen
             namespace: {{ .Release.Namespace }}
           annotations: &passkeyAddedAnnotations
-            summary: "A passkey was added to the FWB map"
-            description: "A passkey for logging in to the map as an admin was confirmed in the last 15 minutes. If nobody you know added one, the player it belongs to should type !map logout in the game, which logs out every browser and removes every passkey they hold."
+            summary: "A new admin sign-in key was added to the FWB map"
+            description: >-
+              Someone confirmed a new passkey for the map admin pages in the last 15 minutes. If
+              nobody you know added it, open the runbook now.
+            action: "If nobody you know added it, open the runbook now."
+            resolved_summary: "No new FWB map admin key has been added recently"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map"
         - alert: JdwillmsenMinecraftMapPasskeyAdded
           # The backstop: a confirmation made before a new pod's first
           # scrape, which its counter never shows at zero. The gauge is read
@@ -44,6 +49,12 @@ spec:
             tenant: jdwillmsen
             namespace: {{ .Release.Namespace }}
           annotations:
-            summary: "A real passkey was turned away at the FWB map"
-            description: "In the last 15 minutes a passkey login whose signature was good was refused: a counter that went back (a copied key), a replay, a holder who is no longer an operator, or a passkey never confirmed. mcmap_admin_logins_total by result says which."
+            summary: "A saved admin sign-in was turned away at the FWB map"
+            description: >-
+              In the last 15 minutes a correctly signed passkey was refused: it may be copied or
+              reused, unconfirmed, or no longer an operator. Open the runbook and check who tried to
+              sign in.
+            action: "Open the runbook and check who tried to sign in."
+            resolved_summary: "No FWB map admin sign-in has been turned away recently"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-saved-admin-sign-in-was-turned-away-at-the-fwb-map"
 {{- end }}
