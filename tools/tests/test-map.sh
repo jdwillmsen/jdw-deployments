@@ -1084,8 +1084,11 @@ tests:
               namespace: jdwillmsen-prd
               dimension: overworld
             exp_annotations:
-              summary: "The Minecraft FWB map has stopped refreshing"
-              description: "The map has not finished rendering the overworld for more than 2h. It still serves the tiles it has, so the page looks fine and only its \"updated\" time gives it away. mcmap_snapshots_total by result says whether the bridge is refusing (busy), the copy is failing (failed), or the cycle is not running at all. ok there means the world is being copied and the drawing is failing: see mcmap_render_failures_total, and mcmap_renderer_pinned, which is 0 when the renderer could not be installed."
+              summary: "The FWB web map has stopped updating"
+              description: "Players are not affected; the map has not finished redrawing for more than 2h. Nothing tonight; open the runbook in the morning."
+              action: "Nothing tonight; open the runbook in the morning."
+              resolved_summary: "The FWB web map is updating again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-stopped-updating"
 
   # Drawing with the pinned build, or a map that exports no such gauge.
   - interval: 1m
@@ -1122,8 +1125,11 @@ tests:
               namespace: jdwillmsen-prd
               tenant: jdwillmsen
             exp_annotations:
-              summary: "The Minecraft FWB map is not drawing with its pinned renderer"
-              description: "The pinned renderer build could not be installed, usually because the download address now serves a newer one. With an earlier build on the volume the map still draws and its log says \"drawing with an earlier one\"; with none it draws nothing and the log says \"renderer unavailable\". The world is copied and retained either way. The log names the reason."
+              summary: "The FWB web map cannot install its drawing program"
+              description: "Players are not affected; the map is using an older drawing program or drawing nothing. Nothing tonight; open the runbook in the morning."
+              action: "Nothing tonight; open the runbook in the morning."
+              resolved_summary: "The FWB web map has its drawing program again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-cannot-install-its-drawing-program"
 
   # Never rendered at all: the gauge does not exist, the staleness rule has
   # nothing to subtract, and the absence rule is the only one that can speak.
@@ -1144,8 +1150,11 @@ tests:
               namespace: jdwillmsen-prd
               dimension: overworld
             exp_annotations:
-              summary: "The Minecraft FWB map has never rendered"
-              description: "No overworld render has succeeded since the map pod started, or the pod is not being scraped. A first render on a fresh volume takes minutes, not 2h."
+              summary: "The FWB web map has not drawn the world"
+              description: "Players are not affected; no drawing has succeeded for 2h since the map started, or the map cannot be read. Nothing tonight; open the runbook in the morning."
+              action: "Nothing tonight; open the runbook in the morning."
+              resolved_summary: "The FWB web map has drawn the world"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-drawn-the-world"
 
   # A snapshot in progress: owed for a few minutes, then paid. Normal.
   - interval: 1m
@@ -1176,8 +1185,11 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB may have world saving paused"
-              description: "The console bridge paused saving for a map snapshot and the server has not confirmed the resume for ten minutes. The bridge keeps retrying and refuses new snapshots meanwhile. \"A previous save has not been completed\" is not a resume: the server says it while a hold is still in force too (2026-11-22). While it is owed the backup copies cold, the census skips its snapshot and the nightly restart is skipped, so none of them pause or stop the server under it. Check the server log for \"Changes to the world are resumed\"; if it is missing, run `save resume` from the console (`tools/mc run save resume`). The bridge clears the alert once the server logs that line, or a server start, after the pause began. If the server is also not ready it may be stuck mid-stop, which ignores the console. The hold-wedge watchdog kills its process after 900s not ready, but only when every one of its checks passes: every other container ready, three unanswered pings, and no non-zero exit within 21600s. If the server is still not ready, read the hold-wedge-watchdog job log for the check that held it back and recover by hand."
+              summary: "FWB may have stopped saving the world to disk"
+              description: "Players can keep playing, but saving has not been confirmed as resumed for 10 minutes, so recent changes could be lost if the server dies. Do not restart FWB; open the runbook and look for the resume line in the server log."
+              action: "Do not restart FWB; open the runbook and look for the resume line in the server log."
+              resolved_summary: "FWB is saving the world again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-may-have-stopped-saving-the-world-to-disk"
 
   # History. A map that keeps its days has a gauge no more than a day and a
   # cycle behind the clock; one tracking the clock is the limit of that.
@@ -1211,8 +1223,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map is not keeping its daily history"
-              description: "The map has kept no day of history for more than 26 hours. A day that is missed cannot be kept later. The map's log says \"map history not kept\" with the reason; a full history volume is the likely one, and a render failing every cycle is the other, since a day is only kept from a cycle that drew all three dimensions."
+              summary: "The FWB web map has not saved its daily snapshot"
+              description: "Only map history is affected: no day has been kept for more than 26 hours, and a missed day cannot be kept later. Open the runbook in the morning and read the map log."
+              action: "Open the runbook in the morning and read the map log."
+              resolved_summary: "The FWB web map is saving daily snapshots again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-saved-its-daily-snapshot"
 
   # The history claim. Barely used and barely growing, as it is today: none
   # of the three has anything to say, however long it stays so.
@@ -1264,8 +1279,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's history volume is filling up"
-              description: "The claim minecraft-fwb-map-history is at 65.19% of its size. Nothing on it is ever deleted, so it will not recover by itself. Raise map.history.persistence.size; the claim grows online."
+              summary: "The FWB map's history storage is filling up"
+              description: "Only the web map is affected: its history storage is 65.19% full and nothing on it is ever deleted. Ask an agent this week to make the map history storage bigger."
+              action: "Ask an agent this week to make the map history storage bigger."
+              resolved_summary: "The FWB map's history storage has room again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-maps-history-storage-is-filling-up"
       - eval_time: 10d
         alertname: JdwillmsenMinecraftMapHistoryVolumeFullSoon
         exp_alerts: []
@@ -1296,8 +1314,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's history volume will be full within 60 days"
-              description: "At the rate of the last week the claim minecraft-fwb-map-history is full within 60 days. Raise map.history.persistence.size before then; the claim grows online. A jump like this is also what a new renderer build does, which stores every tile again once."
+              summary: "The FWB map's history storage will be full within 60 days"
+              description: "Only the web map is affected: this is how fast it filled over the last week. Ask an agent this week to make the map history storage bigger."
+              action: "Ask an agent this week to make the map history storage bigger."
+              resolved_summary: "The FWB map's history storage is no longer on course to fill up soon"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-maps-history-storage-will-be-full-within-60-days"
       - eval_time: 8h
         alertname: JdwillmsenMinecraftMapHistoryVolumeFilling
         exp_alerts: []
@@ -1321,8 +1342,11 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's history volume is nearly full"
-              description: "The claim minecraft-fwb-map-history is at 93.13% of its size. When it is full the map keeps no more days, and a day not kept is lost once its nightly archive is gone. Raise map.history.persistence.size now; the claim grows online."
+              summary: "The FWB map is about to stop keeping its daily history"
+              description: "Only the web map is affected: its history storage is 93.13% full. Ask an agent today to make the map history storage bigger."
+              action: "Ask an agent today to make the map history storage bigger."
+              resolved_summary: "The FWB map's history storage has room again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-map-is-about-to-stop-keeping-its-daily-history"
 
   # A capture that fails and is tried again each cycle: said within the
   # hour, and quiet again an hour after the day is kept.
@@ -1344,8 +1368,11 @@ tests:
               namespace: jdwillmsen-prd
               result: failed
             exp_annotations:
-              summary: "The Minecraft FWB map tried to keep today's history and could not"
-              description: "A capture of the day's map has failed in the last hour, and the map tries again every refresh. Until one succeeds today has no day of history. The map's log says \"map history not kept\" with the reason. If the history volume is full, expand the claim minecraft-fwb-map-history: it grows online."
+              summary: "The FWB web map tried to save its daily snapshot and failed"
+              description: "Only map history is affected: a save failed in the last hour and the map keeps retrying. Nothing yet; if it is still failing in the morning, open the runbook."
+              action: "Nothing yet; if it is still failing in the morning, open the runbook."
+              resolved_summary: "The FWB web map has had no failed snapshot saves for an hour"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-tried-to-save-its-daily-snapshot-and-failed"
       - eval_time: 3h
         alertname: JdwillmsenMinecraftMapHistoryCaptureFailing
         exp_alerts: []

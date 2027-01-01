@@ -21,11 +21,12 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: crew-control retention prune is failing
+            summary: "The crew console is not clearing out its old records"
             description: >-
-              The latest {{ "{{ $labels.table }}" }} prune pass failed and has kept failing for
-              {{ .Values.crew.control.pruneAlert.for }}, so rows past retention are piling up. Read the
-              crew-control log for `{{ "{{ $labels.table }}" }}_prune_failed`; a timeout means
-              the delete outgrew its budget (internal/prune defaults) or the database is
-              overloaded.
+              Only the crew lab database is affected: the {{ "{{ $labels.table }}" }} cleanup has
+              kept failing for {{ .Values.crew.control.pruneAlert.for }}. Nothing tonight; open the
+              runbook in the morning.
+            action: "Nothing tonight; open the runbook in the morning."
+            resolved_summary: "The crew console is clearing out old records again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-clearing-out-its-old-records"
 {{- end }}

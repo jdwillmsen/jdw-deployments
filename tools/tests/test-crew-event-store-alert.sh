@@ -52,12 +52,11 @@ tests:
               namespace: jdwillmsen-prd
               tenant: jdwillmsen
             exp_annotations:
-              summary: crew-control event history is held in memory only
-              description: >-
-                crew-control has held events in memory, unwritten to Postgres, for
-                10m. They are lost if it restarts, so fix
-                the database first and do not restart it. Read its log for
-                `event_store_degraded`.
+              summary: "The crew console is not saving its event history to the database"
+              description: "Only the crew lab is affected: events have been held in memory for 10m and are lost if the console restarts. Do not restart the crew console; ask an agent to check the database."
+              action: "Do not restart the crew console; ask an agent to check the database."
+              resolved_summary: "The crew console is saving its event history again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-saving-its-event-history-to-the-database"
   # A restart with every unit idle: nothing has been written yet, nothing held.
   - interval: 1m
     input_series:
@@ -96,11 +95,11 @@ tests:
               namespace: jdwillmsen-prd
               tenant: jdwillmsen
             exp_annotations:
-              summary: crew-control lost event history
-              description: >-
-                Events were dropped in the last hour and will not reach Postgres: the
-                memory store filled up, or the database refused one. A refused one is
-                logged as `event_replay_rejected`.
+              summary: "Part of the crew event history is gone for good"
+              description: "Only the crew lab is affected: events were dropped in the last hour and cannot be recovered. Nothing tonight; open the runbook in the morning."
+              action: "Nothing tonight; open the runbook in the morning."
+              resolved_summary: "No crew events have been lost in the last hour"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#part-of-the-crew-event-history-is-gone-for-good"
       - eval_time: 90m
         alertname: JdwillmsenCrewControlEventsLost
         exp_alerts: []

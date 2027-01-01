@@ -54,14 +54,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB is running below {{ .Values.tickRateAlert.threshold }} TPS
+            summary: "FWB is running slow for players"
             description: >-
-              Server tick rate has averaged under {{ .Values.tickRateAlert.threshold }}
-              of 20 across {{ .Values.tickRateAlert.window }}, so mobs, redstone and
-              farms are all running slow. A restart is the known remedy for the decay this
-              server shows on Bedrock 1.26.51.1; the scheduled restart does it nightly,
-              and doing it early is `send-command stop` through the server console --
-              never a pod delete.
+              Over the last {{ .Values.tickRateAlert.window }} the game ran below {{ .Values.tickRateAlert.threshold }} of its normal 20 steps a second, so mobs and farms
+              lag. Wait for the daily 16:40 UTC restart, and never restart FWB with players on.
+            action: "Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
+            resolved_summary: "FWB is running at normal speed again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-running-slow-for-players"
         # The measurement stopping is its own failure, and a silent one: a
         # comparison never matches a series that is no longer produced, and
         # the freshness clause above turns a stale reading into no alert at
@@ -83,12 +82,11 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB tick rate is not being measured
+            summary: "Nobody is measuring how fast FWB is running"
             description: >-
-              Every TPS reading for the last 15 minutes has been older than
-              {{ .Values.tickRateAlert.freshnessSeconds }}s, or the metric is gone
-              entirely, so the degradation alert above cannot fire whatever the
-              server is doing. The measurement runs over the console bridge, so
-              this usually means the agent or the bridge is down rather than the
-              server.
+              The game may be fine, but there has been no fresh speed reading for 15 minutes, so
+              slowness would not alert. Nothing yet; if it lasts until morning, open the runbook.
+            action: "Nothing yet; if it lasts until morning, open the runbook."
+            resolved_summary: "The speed of FWB is being measured again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#nobody-is-measuring-how-fast-fwb-is-running"
 {{- end }}

@@ -84,8 +84,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB is running below 17 TPS"
-              description: "Server tick rate has averaged under 17 of 20 across 30m, so mobs, redstone and farms are all running slow. A restart is the known remedy for the decay this server shows on Bedrock 1.26.51.1; the scheduled restart does it nightly, and doing it early is `send-command stop` through the server console -- never a pod delete."
+              summary: "FWB is running slow for players"
+              description: "Over the last 30m the game ran below 17 of its normal 20 steps a second, so mobs and farms lag. Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
+              action: "Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
+              resolved_summary: "FWB is running at normal speed again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-running-slow-for-players"
 
   # The case the pairing exists for. Same low reading, but nothing has measured
   # it for a long time: the server may be fine and the probe is what is broken,
@@ -108,8 +111,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB tick rate is not being measured"
-              description: "Every TPS reading for the last 15 minutes has been older than 300s, or the metric is gone entirely, so the degradation alert above cannot fire whatever the server is doing. The measurement runs over the console bridge, so this usually means the agent or the bridge is down rather than the server."
+              summary: "Nobody is measuring how fast FWB is running"
+              description: "The game may be fine, but there has been no fresh speed reading for 15 minutes, so slowness would not alert. Nothing yet; if it lasts until morning, open the runbook."
+              action: "Nothing yet; if it lasts until morning, open the runbook."
+              resolved_summary: "The speed of FWB is being measured again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#nobody-is-measuring-how-fast-fwb-is-running"
 
   # Healthy server, fresh readings: neither rule has anything to say.
   - interval: 1m
@@ -140,8 +146,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB tick rate is not being measured"
-              description: "Every TPS reading for the last 15 minutes has been older than 300s, or the metric is gone entirely, so the degradation alert above cannot fire whatever the server is doing. The measurement runs over the console bridge, so this usually means the agent or the bridge is down rather than the server."
+              summary: "Nobody is measuring how fast FWB is running"
+              description: "The game may be fine, but there has been no fresh speed reading for 15 minutes, so slowness would not alert. Nothing yet; if it lasts until morning, open the runbook."
+              action: "Nothing yet; if it lasts until morning, open the runbook."
+              resolved_summary: "The speed of FWB is being measured again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#nobody-is-measuring-how-fast-fwb-is-running"
 
   # Exactly on the threshold. The comparison is a strict <, so a server holding
   # 17 is not alerting. Pinned because loosening it to <= would be an easy and
@@ -198,8 +207,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB is running below 17 TPS"
-              description: "Server tick rate has averaged under 17 of 20 across 30m, so mobs, redstone and farms are all running slow. A restart is the known remedy for the decay this server shows on Bedrock 1.26.51.1; the scheduled restart does it nightly, and doing it early is `send-command stop` through the server console -- never a pod delete."
+              summary: "FWB is running slow for players"
+              description: "Over the last 30m the game ran below 17 of its normal 20 steps a second, so mobs and farms lag. Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
+              action: "Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
+              resolved_summary: "FWB is running at normal speed again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-running-slow-for-players"
 EOF
 
 ( cd "$work" && promtool test rules tests.yaml ) || fail "alert rule unit tests did not pass"

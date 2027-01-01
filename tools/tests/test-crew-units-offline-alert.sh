@@ -54,12 +54,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: Most crew units are offline
-              description: >-
-                More than 50% of crew units have been offline for 10m. After a lab server
-                restart this usually means the Bedrock version moved past what
-                crew's gophertunnel decodes: read the server's `Version:` line,
-                then re-pin minecraft-bedrock.minecraftServer.version and crew.image.tag.
+              summary: "Most crew lab bots are offline"
+              description: "Only the crew lab is affected: more than 50% of the bots have been offline for 10m. Nothing tonight; open the runbook in the morning."
+              action: "Nothing tonight; open the runbook in the morning."
+              resolved_summary: "Most crew lab bots are back online"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#most-crew-lab-bots-are-offline"
   # All units offline for five minutes, then back: a normal server restart.
   - interval: 1m
     input_series:

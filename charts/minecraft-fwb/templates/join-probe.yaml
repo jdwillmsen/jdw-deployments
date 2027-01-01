@@ -158,6 +158,9 @@ spec:
   groups:
     - name: minecraft-fwb-joinability
       rules:
+        # mc_joinprobe_stage: 0 unreachable, 1 answered the ping, 2 refused;
+        # mc_joinprobe_play_status 2 means the server is older than the
+        # client.
         - alert: JdwillmsenMinecraftUnjoinable
           # The alert the 2026-09-15 outage did not have. Critical rather than
           # warning: a server nobody can join is down as far as a player is
@@ -176,18 +179,14 @@ spec:
             severity: critical
             namespace: {{ .Release.Namespace }}
           annotations:
-            summary: Minecraft FWB cannot be joined
+            summary: "Players cannot join FWB"
             description: >-
-              The join probe has not completed a session handshake for
-              {{ .Values.joinProbe.alert.for }}. Over NetherNet it checks that the
-              signaling endpoint answers and not the gameplay UDP route or a login,
-              so a green probe does not prove a player can join; agent session
-              staleness covers that half. mc_joinprobe_stage says how far it
-              got (0 unreachable, 1 answered the ping, 2 refused the session) and
-              mc_joinprobe_play_status carries the server's own reason when it
-              refused -- 2 means the server is older than the client it was asked
-              about, which is the version skew that locked everyone out in
-              September 2026.
+              Players are likely locked out: the join check has failed more often than it worked
+              over the last {{ .Values.joinProbe.alert.for }}. Try to join FWB yourself, then open
+              the runbook.
+            action: "Try to join FWB yourself, then open the runbook."
+            resolved_summary: "Players can join FWB again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-join-fwb"
         # A probe loop that stops leaves its last verdict on the gauge, so a
         # stuck probe reads as a joinable server and the alert above cannot
         # fire. /healthz answers 200 either way, so nothing restarts it.
@@ -205,13 +204,14 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB join probe reads joinable but has stopped checking
+            summary: "The FWB join check is stuck and still says all is well"
             description: >-
-              No handshake has completed for more than 3 minutes while
-              mc_joinprobe_joinable still reads 1, so the reading is old and
-              JdwillmsenMinecraftUnjoinable cannot fire. This says nothing about
-              the server. Check the join-probe pod's log; replacing that pod,
-              not the server's, starts the probe again.
+              Players may be fine, but no check has succeeded for over 3 minutes while it still
+              reads joinable, so a real outage would not alert. Try to join FWB, then open the
+              runbook.
+            action: "Try to join FWB, then open the runbook."
+            resolved_summary: "The FWB join check is working again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-is-stuck-and-still-says-all-is-well"
         # `== 0` never matches a series that has stopped being produced, and a
         # probe that is not running is the case where nothing at all is
         # watching joinability.
@@ -235,15 +235,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB agent has not re-established its session
+            summary: "The FWB helper bot has not managed to rejoin the game"
             description: >-
-              The agent recycles its Bedrock session every
-              {{ div .Values.agent.sessionRecycleMs 3600000 }}h so that a real
-              account joining is measured rather than assumed, and it has not
-              reached spawn for more than two and a half cycles. Either the
-              reconnect is failing or the recycle stopped running; the agent
-              answers over the console bridge either way, so chat and TPS will
-              look normal.
+              It has not got back into the game for over 15 hours, which can mean a real account
+              cannot join. Try to join FWB yourself; if you get in, this can wait until morning.
+            action: "Try to join FWB yourself; if you get in, this can wait until morning."
+            resolved_summary: "The FWB helper bot is back in the game"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-helper-bot-has-not-managed-to-rejoin-the-game"
 {{- end }}
         - alert: JdwillmsenMinecraftJoinProbeMissing
           expr: absent(mc_joinprobe_joinable{namespace="{{ .Release.Namespace }}"})
@@ -253,10 +251,12 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB join probe is not reporting
+            summary: "The FWB join check has stopped reporting"
             description: >-
-              No mc_joinprobe_joinable series for 15 minutes, so the alert above
-              cannot fire whatever the server is doing. Check the join-probe
-              Deployment and its ServiceMonitor.
+              Players may be fine, but for 15 minutes nothing has been checking whether they can
+              join. Try to join FWB, then open the runbook.
+            action: "Try to join FWB, then open the runbook."
+            resolved_summary: "The FWB join check is reporting again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-has-stopped-reporting"
 {{- end }}
 {{- end }}

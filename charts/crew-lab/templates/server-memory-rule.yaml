@@ -24,11 +24,12 @@ spec:
             severity: warning
             tenant: jdwillmsen
           annotations:
-            summary: Crew lab server memory is above {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}% of its limit
+            summary: "The crew lab server is close to running out of memory"
             description: >-
-              The lab Bedrock server has used more than {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}%
-              of its memory limit for {{ .Values.serverMemoryAlert.for }}. Flat memory is what the trial without
-              a daily restart is proving: if it keeps climbing, set dailyRestart.enabled back to true.
+              Only the crew lab is affected: the server has used more than {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}% of its memory limit for {{ .Values.serverMemoryAlert.for }}. Nothing tonight; open the runbook in the morning.
+            action: "Nothing tonight; open the runbook in the morning."
+            resolved_summary: "The crew lab server has memory to spare again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-lab-server-is-close-to-running-out-of-memory"
         - alert: JdwillmsenCrewLabServerRestarted
           # The restart count catches a container killed and started again in
           # place. A replaced pod starts at zero, so a rollout does not fire it.
@@ -40,9 +41,10 @@ spec:
             severity: warning
             tenant: jdwillmsen
           annotations:
-            summary: Crew lab server container restarted or was OOM-killed
+            summary: "The crew lab server restarted or ran out of memory"
             description: >-
-              The lab Bedrock server container restarted or ran out of memory in the last
-              {{ .Values.serverMemoryAlert.restartWindow }}. Read its last terminated reason: OOMKilled
-              ends the trial without a daily restart, so set dailyRestart.enabled back to true.
+              Only the crew lab is affected, and it happened in the last {{ .Values.serverMemoryAlert.restartWindow }}. Open the runbook and read why it stopped.
+            action: "Open the runbook and read why it stopped."
+            resolved_summary: "The crew lab server has not restarted again recently"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-lab-server-restarted-or-ran-out-of-memory"
 {{- end }}

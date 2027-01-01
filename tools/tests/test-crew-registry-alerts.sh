@@ -48,12 +48,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: crew-control is refusing the unit registry
-              description: >-
-                The declared unit list has been refused, wholly or for some units, for
-                5m, so what runs is not what is declared.
-                Read the crew-control log for `registry_invalid`, which names the fault.
-                Fix the registry file; it recovers without a restart. Remove at most 3 units at a time.
+              summary: "The crew console is refusing the new bot list"
+              description: "Only the crew lab is affected: all or part of the list has been refused for 5m. Open the runbook and read why the list was refused."
+              action: "Open the runbook and read why the list was refused."
+              resolved_summary: "The crew console has accepted the bot list"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-refusing-the-new-bot-list"
   # Back within the window: no page.
   - interval: 1m
     input_series:
@@ -77,11 +76,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: crew-control has not read its unit history
-              description: >-
-                The lifecycle history has been unread for 5m,
-                so no unit is retired, no removed unit's work is failed and hellos are refused.
-                Read the crew-control log for `lifecycle_waiting`; the database is the likely cause.
+              summary: "The crew console is turning bots away because it cannot read their history"
+              description: "Only the crew lab is affected: the history has been unread for 5m. Ask an agent to check the database."
+              action: "Ask an agent to check the database."
+              resolved_summary: "The crew console has read its history and accepts bots again"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-turning-bots-away-because-it-cannot-read-their-history"
   # Back within the window: no page.
   - interval: 1m
     input_series:

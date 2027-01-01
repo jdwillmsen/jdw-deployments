@@ -262,13 +262,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB census counts are stale
+            summary: "The FWB dashboard is showing old animal and monster counts"
             description: >-
-              The served census reads a world older than
-              {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours.
-              The job runs nightly, so either it has stopped producing a payload
-              or nothing is publishing it -- the counts on the dashboard are no
-              longer current whichever it is.
+              Players are not affected; the counts describe a world more than {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours old. Nothing tonight; open
+              the runbook in the morning.
+            action: "Nothing tonight; open the runbook in the morning."
+            resolved_summary: "The FWB animal and monster counts are current again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-dashboard-is-showing-old-animal-and-monster-counts"
         # `> maxAge` never matches a series that is not there, and the never-
         # reported case is exactly the one where it is not there.
         - alert: JdwillmsenMinecraftCensusNeverReported
@@ -283,11 +283,12 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: Minecraft FWB census has never published counts
+            summary: "The FWB dashboard has no animal and monster counts"
             description: >-
-              This exporter has been serving for longer than a census cycle and
-              has never been given a payload, so the entity-count panels have
-              nothing behind them. The gate is the exporter's own start time, so
-              a fresh deployment is not paged for before the first nightly run.
+              Players are not affected; no counts have arrived in over {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours. Nothing tonight; open the
+              runbook in the morning.
+            action: "Nothing tonight; open the runbook in the morning."
+            resolved_summary: "The FWB dashboard has animal and monster counts again"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-dashboard-has-no-animal-and-monster-counts"
 {{- end }}
 {{- end }}
