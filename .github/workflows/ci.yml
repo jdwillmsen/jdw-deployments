@@ -260,6 +260,25 @@ jobs:
           sudo install -m 0755 "/tmp/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" /usr/local/bin/promtool
           promtool --version
 
+      # The two steps below give a suite what it needs to run its check here.
+      # Both suites skip that check on a machine without it, and fail instead
+      # when CI is set.
+      #
+      # The backup job's shell lines are tested inside the image the job runs,
+      # named by the chart so the test follows a version bump.
+      - name: Pull the backup image
+        run: docker pull "$(yq '.backup.image' charts/minecraft-fwb/values.yaml)"
+
+      # The Colosseum generator needs numpy. Installed over the system Python
+      # rather than into a venv, which would hide the system's yaml module from
+      # every other suite.
+      - name: Set up numpy
+        env:
+          NUMPY_VERSION: "2.6.0"
+        run: |
+          python3 -m pip install --user --break-system-packages --only-binary=:all: "numpy==${NUMPY_VERSION}"
+          python3 -c 'import numpy, yaml; print(numpy.__version__)'
+
       - name: Shellcheck the operator tools
         run: shellcheck -s bash tools/mc tools/ci-local tools/tests/*.sh
 

@@ -275,6 +275,8 @@ if command -v docker >/dev/null 2>&1 && docker image inspect "$(python3 -c "impo
     du -sk "$STAGE" >/dev/null; df -Pk /tmp | awk "NR==2 {print \$4 * 1024}" >/dev/null')" || fail "the table-file lines fail in $image: $out"
   [ "$out" = "$(printf '3 1234 1\n0 0 0')" ] || fail "the table-file lines give '$out' in $image"
   echo "  ok: table-file lines run in $image"
+elif [ -n "${CI:-}" ]; then
+  fail "image not available to docker, so BusyBox behaviour of the job's shell lines was not verified"
 else
   echo "SKIP: image not available to docker; BusyBox behaviour of the job's shell lines not verified"
 fi

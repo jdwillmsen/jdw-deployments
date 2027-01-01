@@ -11,7 +11,11 @@ trap 'rm -rf "$work"' EXIT
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-python3 -c 'import numpy' 2>/dev/null || { echo "SKIP: numpy is not installed"; exit 0; }
+if ! python3 -c 'import numpy' 2>/dev/null; then
+  [ -z "${CI:-}" ] || fail "numpy is not installed, so the Colosseum layout was not checked"
+  echo "SKIP: numpy is not installed"
+  exit 0
+fi
 
 python3 "$here/tools/crew-lab-colosseum.py" "$work" >/dev/null || fail "generator failed"
 
