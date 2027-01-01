@@ -14,9 +14,9 @@ render() {
   helm template x "$chart" -f "$chart/values.yaml" -f "$chart/values-prd.yaml" \
     -f "$chart/values-console-bridge.yaml" -f "$chart/values-map-pack.yaml" "$@"
 }
-render > "$work/off.yaml"
-render --set heartbeat.enabled=true > "$work/on.yaml"
-if render --set heartbeat.enabled=true --set joinProbe.enabled=false >/dev/null 2>&1; then
+render --set heartbeat.enabled=false > "$work/off.yaml"
+render > "$work/on.yaml"
+if render --set joinProbe.enabled=false >/dev/null 2>&1; then
   fail "rendered a heartbeat with no join probe to read"
 fi
 
@@ -30,11 +30,11 @@ def load(name):
                 for d in yaml.safe_load_all(handle) if d}
 
 off, on = load("off.yaml"), load("on.yaml")
-assert not [k for k in off if k[1].endswith("-heartbeat")], "off by default"
+assert not [k for k in off if k[1].endswith("-heartbeat")], "switched off"
 added = sorted(k[0] for k in set(on) - set(off))
 assert added == ["ConfigMap", "Deployment", "ExternalSecret"], added
 changed = [k for k in off if off[k] != on[k]]
-assert not changed, "enabling changed existing objects: %s" % changed
+assert not changed, "the heartbeat changed existing objects: %s" % changed
 
 pod = on[("Deployment", "x-heartbeat")]["spec"]["template"]["spec"]
 assert pod["automountServiceAccountToken"] is False
