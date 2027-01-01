@@ -15,9 +15,19 @@ echo -n "test-ns" > "$work/ns"
 cat > "$work/bin/kubectl" <<'SHIM'
 #!/usr/bin/env bash
 if [[ "$1" == "get" ]]; then
+  gets=$(( $(cat "$STATE_DIR/gets" 2>/dev/null || echo 0) + 1 ))
+  echo "$gets" > "$STATE_DIR/gets"
+  if (( gets <= ${FAKE_API_FAILS:-0} )); then
+    echo 'dial tcp 10.96.0.1:443: connect: no route to host' >&2; exit 1
+  fi
+  if [[ "${FAKE_POD:-present}" == "missing" ]]; then
+    [[ "$*" == *--ignore-not-found* ]] && exit 0
+    echo 'Error from server (NotFound): pods "server-0" not found' >&2; exit 1
+  fi
   printf '%s' "${FAKE_STARTED-2020-01-01T00:00:00Z}"; exit 0
 fi
 if [[ "$1" == "exec" ]]; then
+  echo __EXEC_CALLED__ >> "$STATE_DIR/calls"
   if [[ "$*" == *"send-command stop"* ]]; then
     echo __STOP_CALLED__ >> "$STATE_DIR/calls"; [[ "${FAKE_STOP_OK:-yes}" == "no" ]] && exit 2; exit 0
   fi
@@ -32,6 +42,12 @@ fi
 exit 0
 SHIM
 chmod +x "$work/bin/kubectl"
+# The retry waits are recorded, not slept.
+cat > "$work/bin/sleep" <<'SHIM'
+#!/usr/bin/env bash
+echo "__SLEEP__ $1" >> "$STATE_DIR/calls"
+SHIM
+chmod +x "$work/bin/sleep"
 cat "$here/tools/tests/save-hold-shim.sh" "$work/bin/kubectl" > "$work/kubectl.full"
 mv "$work/kubectl.full" "$work/bin/kubectl"
 chmod +x "$work/bin/kubectl"
@@ -48,14 +64,31 @@ for d in yaml.safe_load_all(sys.stdin):
 
   run() {
     rm -rf "$work/state"; mkdir -p "$work/state"
-    local out
+    local out rc=0
     out="$(env PATH="$work/bin:$PATH" STATE_DIR="$work/state" SERVER_POD=server-0 SERVER_CONTAINER=server \
         SIGNAL_PORT=31132 MIN_AGE_SECONDS=360 HOSTNAME=watchdog-job HOLD_LEASE=minecraft-fwb-save-hold \
-        HOLD_LEASE_SECONDS=120 HOLD_WAIT_SECONDS=0 HOLD_POLL_SECONDS=1 BRIDGE_PORT=8766 "$@" bash "$work/$chart.sh" 2>&1)" || true
-    printf '%s\n%s' "$out" "$(cat "$work/state/calls" 2>/dev/null || true)"
+        HOLD_LEASE_SECONDS=120 HOLD_WAIT_SECONDS=0 HOLD_POLL_SECONDS=1 BRIDGE_PORT=8766 "$@" bash "$work/$chart.sh" 2>&1)" || rc=$?
+    printf '%s\nexit=%s\n%s' "$out" "$rc" "$(cat "$work/state/calls" 2>/dev/null || true)"
+    [[ ! -e "$work/state/lease.json" ]] || printf '\n__LEASE_LEFT__'
   }
   has() { local name="$1" needle="$2"; shift 2; local o; o="$(run "$@")"; [[ "$o" == *"$needle"* ]] || fail "$chart: $name: wanted '$needle' in: $o"; echo "  ok: $chart: $name"; }
   lacks() { local name="$1" needle="$2"; shift 2; local o; o="$(run "$@")"; [[ "$o" != *"$needle"* ]] || fail "$chart: $name: '$needle' appeared in: $o"; echo "  ok: $chart: $name"; }
+
+  # An API that cannot be read is its own outcome, and nothing is touched.
+  down="$(run FAKE_API_FAILS=99 FAKE_LISTEN=no)"
+  [[ "$down" == *'{"event":"state_unknown","detail":"server pod could not be read"}'$'\nexit=1\n'* ]] || fail "$chart: API down: $down"
+  [[ "$down" == *"no route to host"* ]] || fail "$chart: API down: the cause is not logged: $down"
+  [[ "$down" != *'"event":"skipped"'* && "$down" != *__EXEC_CALLED__* && "$down" != *__STOP_CALLED__* && "$down" != *__LEASE_LEFT__* ]] \
+    || fail "$chart: API down: something was reported as stopped or touched: $down"
+  [[ "$(grep -c '^__SLEEP__ 5$' <<<"$down")" == 3 ]] || fail "$chart: API down: wanted 3 waits of 5s: $down"
+  echo "  ok: $chart: API down is state_unknown, exit 1, nothing touched"
+  has   "API down then up judges the server as usual" '"event":"ok"' FAKE_API_FAILS=2
+  lacks "API down then up reports no unknown state" state_unknown FAKE_API_FAILS=3
+  has   "API up on the last try still restarts a deaf server" __STOP_CALLED__ FAKE_API_FAILS=3 FAKE_LISTEN=no
+  has   "a missing pod is skipped as not running" $'{"event":"skipped","detail":"server container is not running"}\nexit=0' FAKE_POD=missing FAKE_LISTEN=no
+  lacks "a missing pod is not touched" __EXEC_CALLED__ FAKE_POD=missing FAKE_LISTEN=no
+  has   "a stopped container is skipped as not running" $'{"event":"skipped","detail":"server container is not running"}\nexit=0' FAKE_STARTED=
+  lacks "a readable answer is not retried" __SLEEP__
 
   has   "a listening server is left alone" '"event":"ok"'
   lacks "a listening server is not stopped" __STOP_CALLED__

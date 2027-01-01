@@ -107,8 +107,20 @@ spec:
                   NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
                   emit() { echo "{\"event\":\"$1\",\"detail\":\"${2:-}\"}"; }
 
-                  started="$(timeout 10s kubectl get pod -n "$NS" "$SERVER_POD" \
-                    -o jsonpath="{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].state.running.startedAt}" 2>/dev/null || true)"
+                  # A read that failed says nothing about the server, so nothing is
+                  # done to it. The retries ride out a short API blip; a run that
+                  # still cannot read fails its Job, which is the signal, and the
+                  # next run gets a new pod. A missing pod is an answer.
+                  attempt=1
+                  until started="$(timeout 10s kubectl get pod -n "$NS" "$SERVER_POD" --ignore-not-found \
+                      -o jsonpath="{.status.containerStatuses[?(@.name=='$SERVER_CONTAINER')].state.running.startedAt}")"; do
+                    if (( attempt == 4 )); then
+                      emit state_unknown "server pod could not be read"
+                      exit 1
+                    fi
+                    attempt=$((attempt + 1))
+                    sleep 5
+                  done
                   if [[ -z "$started" ]]; then
                     emit skipped "server container is not running"
                     exit 0
