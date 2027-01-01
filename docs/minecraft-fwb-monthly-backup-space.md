@@ -6,7 +6,7 @@ backup: the job's own metrics and log. The claim itself was not listed, and
 nothing on it was changed.
 
 **Not at 30Gi, so the claim grows to 60Gi with this change.** The owner chose
-that on 2026-12-31. A PVC cannot shrink, so it cannot be undone.
+that on 2027-01-01. A PVC cannot shrink, so it cannot be undone.
 
 ## Measured
 
