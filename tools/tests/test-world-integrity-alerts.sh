@@ -145,13 +145,13 @@ groups:
                 - on (namespace, backup_job, artifact) group_right
               backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"}
             )
-            and on (namespace, backup_job, artifact, instance)
+            and on (namespace, backup_job, artifact, instance, pod)
               (backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"}
                 < on (namespace, backup_job, artifact) group_left
                 max by (namespace, backup_job, artifact) (quantile_over_time(0.5, backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"}[7d])) * 0.98)
-            and on (namespace, backup_job, artifact, instance)
+            and on (namespace, backup_job, artifact, instance, pod)
               (backup_last_artifact_bytes{backup_job="minecraft-fwb-backup", artifact="world"} > 0)
-            and on (namespace, backup_job, artifact, instance)
+            and on (namespace, backup_job, artifact, instance, pod)
               (backup_state_reported{backup_job="minecraft-fwb-backup", artifact="world"} == 1)
           )
         for: 15m
@@ -655,8 +655,38 @@ board = next(iter(yaml.safe_load(sys.stdin)["data"].values()))
 panel = next(p for p in json.loads(board)["panels"] if p.get("title") == "World archive against its weekly median")
 rule = next(r for g in yaml.safe_load(open(sys.argv[1]))["groups"] for r in g["rules"] if r.get("alert") == "JdwillmsenMinecraftWorldArchiveShrank")
 squash = lambda text: "".join(text.split())
-assert squash(panel["targets"][1]["expr"]) in squash(rule["expr"]), "the panel draws another threshold than the alert uses"
+threshold = squash(rule["expr"]).split("<on(namespace,backup_job,artifact)group_left", 1)[1].split(")andon(", 1)[0]
+assert squash(panel["targets"][1]["expr"]) == threshold, "the panel draws another threshold than the alert uses"
 ' "$work/rules.yaml" || fail "the archive panel does not match the archive rule"
+
+# The loss that has been paged for was in one archive, and a `for:` of a few
+# minutes would page on a reading that has not settled. Nothing else here
+# evaluates soon enough after a loss to notice it being shortened.
+cat > "$work/tests-archive-hold.yaml" <<'EOF'
+rule_files:
+  - rules.yaml
+evaluation_interval: 4m
+tests:
+  - interval: 4m
+    name: a smaller archive is still pending 8 minutes after it appears
+    input_series:
+      - series: 'backup_last_artifact_bytes{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '400000000+0x2519 370000000+0x14'
+      - series: 'backup_state_reported{namespace="jdwillmsen-prd",backup_job="minecraft-fwb-backup",artifact="world",instance="a"}'
+        values: '1+0x2534'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="pending"})'
+        eval_time: 168h8m
+        exp_samples: [{value: 1}]
+      - expr: 'count(ALERTS{alertname="JdwillmsenMinecraftWorldArchiveShrank",alertstate="firing"})'
+        eval_time: 168h16m
+        exp_samples: [{value: 1}]
+    alert_rule_test:
+      - eval_time: 168h8m
+        alertname: JdwillmsenMinecraftWorldArchiveShrank
+        exp_alerts: []
+EOF
+( cd "$work" && promtool test rules tests-archive-hold.yaml ) || fail "the archive alert pages sooner than its hold"
 
 # The archive cases. The rule looks back seven days, so a fixture has to carry a
 # week of continuous samples: anything sparser than Prometheus' 5m lookback
@@ -727,7 +757,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "28650017"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 168h30m
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -741,7 +771,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "28650017"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       # The control. This is the expression the alert shipped with, on the same
       # fixture, saying nothing at the two times above and at the time the real
@@ -809,7 +839,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "19304010"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -832,7 +862,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "20000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 171h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -846,7 +876,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "60000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -873,7 +903,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 168h30m
         alertname: CrossPodWorldArchiveShrank
@@ -903,7 +933,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 170h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -917,7 +947,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -946,7 +976,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "21190489"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 185h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -960,7 +990,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "21190489"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   - interval: 4m
@@ -998,7 +1028,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 192h30m
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -1012,7 +1042,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
       - eval_time: 200h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
@@ -1026,7 +1056,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   # A size is judged only beside the state its own exporter pod reports. Here a
@@ -1107,7 +1137,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   # A read state beside a size of zero is an empty archive, which
@@ -1149,7 +1179,7 @@ tests:
             exp_annotations:
               summary: "Minecraft world backup is smaller than its recent typical size"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
+              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about half of that window even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
 
   # A steady week with nothing wrong, so that "fires" above is a statement about

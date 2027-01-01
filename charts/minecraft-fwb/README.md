@@ -15,7 +15,7 @@ same thing from a different distance:
 | `JdwillmsenMinecraftWorldCorruptionReported` | the server's own log line, through the console bridge | a minute |
 | `JdwillmsenMinecraftWorldChunksLost` | the map's census of the world against every chunk it has seen | one map refresh interval (15 minutes) |
 | `JdwillmsenMinecraftWorldChunkCountDropped` | the same census against its own recent maximum | one refresh interval plus 5 minutes |
-| `JdwillmsenMinecraftWorldArchiveShrank` | the nightly backup archive's size against the week's median | a day. Clears on its own within about 3.5 days as the median absorbs the loss, repaired or not |
+| `JdwillmsenMinecraftWorldArchiveShrank` | the nightly backup archive's size against the week's median | a day. Clears on its own within about half of `worldIntegrity.archive.baselineWindow` (3.5 days at 7d) as the median absorbs the loss, repaired or not |
 | `JdwillmsenMinecraftWorldArchiveChunksDropped` | the newest archive's chunk count against the best archive still on disk | a day, and does not clear until an archive recovers or a baseline is acknowledged ([Backup retention](#backup-retention)) |
 
 `JdwillmsenMinecraftWorldNotCensused` is the other half of the set: it says the
@@ -100,8 +100,8 @@ next census reported 51,357 of 153,058 chunks missing.
 reads bytes, so check what left before calling it loss or compaction. Suspend
 the backup first either way. Look for loss first, and call it compaction only
 when both checks below come out that way. The alert going quiet proves nothing:
-it stops within about 3.5 days on its own. Both searches are in Grafana's
-Explore, and Loki keeps 14 days.
+it stops on its own within about half of the baseline window, 3.5 days at the
+current 7d. Both searches are in Grafana's Explore, and Loki keeps 14 days.
 
 - Signs of loss: `Corruption: N missing files` in the server's log, or a volume
   repair. The CSI driver's lines are in the `Loki` datasource (tenant

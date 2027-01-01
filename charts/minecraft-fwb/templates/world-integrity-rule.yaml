@@ -222,7 +222,7 @@ spec:
           # The price, both only after a move. If the new pod had read higher than
           # the week, a drop to under 2% below the week's median goes unpaged,
           # however far that is below the night before. And a real loss stops
-          # paging once the merged median absorbs it, within 3.5 days, where the
+          # paging once the merged median absorbs it, within half the window, where the
           # old pod's median held the page up to 7.
           #
           # Zeros are left out of the baseline. A pod with no state serves them,
@@ -300,8 +300,8 @@ spec:
               server log and check the map's chunk count. If both are clean,
               compare the two backups' save-time file lists: a compaction
               rewrites tables at about the same total size, a loss removes them.
-              This page stops by itself within about 3.5 days even if nothing was
-              repaired. Steps: charts/minecraft-fwb/README.md, "World chunk loss".
+              This page stops by itself within about half of that window even if
+              nothing was repaired. Steps: charts/minecraft-fwb/README.md, "World chunk loss".
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
         - alert: JdwillmsenMinecraftWorldArchiveUnquiesced
           # One unquiesced archive is enough: from 2026-11-19 to 11-22 four nights
