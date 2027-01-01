@@ -630,20 +630,31 @@ crew:
   # for its one long search (two on a trip that needs a second). Both limits
   # count against the namespace quota, and the 26 crew units together are what
   # decides what is left for the CronJobs. With the whole namespace counted
-  # (2026-12-25, quota 16 cores / 32Gi limits, 6 cores / 12Gi requests):
+  # (2027-01-01, quota 16 cores / 32Gi limits, 6 cores / 17Gi requests):
   #   limits.cpu      10200m of 16000m
   #   limits.memory   25184Mi of 32768Mi before the units went from 384Mi to
   #                   512Mi, 28512Mi with it, so 4256Mi remain for the jobs
   #   requests.cpu    3590m of 6000m
-  #   requests.memory 10280Mi of 12288Mi
-  # Raise the quota before raising any of these.
+  #   requests.memory 14752Mi of 17408Mi
+  # Raise the quota before raising any of these, and lower these before
+  # lowering it: over quota, no new pod in the namespace starts, the nightly
+  # backup of the other world included.
+  #
+  # The memory request is about what a unit really holds (the middle unit: 275Mi,
+  # p95 287Mi over 7 days; a few run above 300Mi), so the scheduler sees the
+  # node as full as it is.
   resources:
     requests:
-      memory: 128Mi
+      memory: 300Mi
       cpu: 20m
     limits:
       memory: 512Mi
       cpu: 50m
+
+  # When a node is lost, the units wait and the game servers and databases go
+  # first. Neither evicts a running unit; platform-critical pods may, and take
+  # units first.
+  priorityClassName: tenant-low
 
   # The units' Go runtime collects harder as its heap nears this, short of the
   # limit above, instead of letting the kernel kill the pod first. It is a soft
