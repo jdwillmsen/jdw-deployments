@@ -56,6 +56,21 @@ spec:
         - path:
             type: RegularExpression
             value: /v1/units/[^/]+/inventory/changes$
+        # The fleet list, the worlds and a unit's past states: public in
+        # crew-control, without coordinates or addresses, and a world kept for
+        # operators is left out for anyone else.
+        - path:
+            type: Exact
+            value: /v1/units
+          method: GET
+        - path:
+            type: Exact
+            value: /v1/worlds
+          method: GET
+        - path:
+            type: RegularExpression
+            value: /v1/units/[^/]+/lifecycle$
+          method: GET
         # Exact: POST /v1/events/prune is an operator write and stays unrouted.
         - path:
             type: Exact
