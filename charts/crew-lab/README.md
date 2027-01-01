@@ -352,9 +352,9 @@ crew-control (`crew.control`) takes its unit list from `crew.units` (see
 [Unit registry](#unit-registry)) and proxies only each unit's camera routes. The route
 allow-lists `/`, `/camera`, `/units`, `/v1/units/stream`, `/static`, `/signin`,
 `/auth`, `/v1/work`, `/v1/jobs`, `/v1/places`, `/v1/heatmap`, `/v1/insights`, `/v1/capacity` and
-`/v1/units/{id}/explain`, `/v1/units/{id}/inventory/changes`, `/v1/events`, `/v1/replay/positions`, `/v1/appearance` and `GET /v1/metrics/query`, and the reads `/v1/units`, `/v1/worlds` and `/v1/units/{id}/lifecycle`, all served by crew-control.
+`/v1/units/{id}/explain`, `/v1/units/{id}/inventory/changes`, `/v1/events`, `/v1/replay/positions`, `/v1/appearance` and `GET /v1/metrics/query`, and the reads `/v1/units`, `/v1/worlds`, `/v1/units/{id}/lifecycle` and `/v1/units/{id}/drain`, and the posts `/v1/units/{id}/drain`, `undrain`, `retry` and `offboard/abandon-return` and `/v1/alerts/rules/{rule}/mute`, all served by crew-control.
 Viewing needs no sign-in. Every request to `/v1/work`, `/v1/jobs` and
-`/v1/places`, reads included, needs a passkey session, and so do `/v1/heatmap`, `/v1/events`, `/v1/replay/positions`, `/v1/appearance` and `/v1/metrics/query`; `/auth` is the sign-in
+`/v1/places`, reads included, needs a passkey session, and so do `/v1/heatmap`, `/v1/events`, `/v1/replay/positions`, `/v1/appearance`, `/v1/metrics/query`, everything about a drain and muting a rule; `/auth` is the sign-in
 itself. The task API, `/metrics`, the
 probes and the units' own `/v1/units/{id}/work`, `/events`, `/hello`, `/phase` and `/chest`, and the event export stay
 cluster-only; `tools/tests/test-crew-route.sh` fails if any of them

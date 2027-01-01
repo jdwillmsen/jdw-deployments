@@ -28,24 +28,34 @@ for rule in spec["rules"]:
         assert b["name"] == "crew-control", f"backend {b['name']} is not crew-control"
     assert not any(f.get("type") == "RequestRedirect" for f in rule.get("filters", [])), "unexpected redirect"
 
-def reachable(path, method="GET"):
-    for rule in spec["rules"]:
-        if not rule.get("backendRefs"):
-            continue
+# The gateway anchors a pattern at its start only.
+open_ended = [m["path"]["value"] for r in spec["rules"] for m in r.get("matches", [])
+              if m["path"]["type"] == "RegularExpression" and not m["path"]["value"].endswith("$")]
+assert not open_ended, f"patterns without a closing $ also match longer paths: {open_ended}"
+
+# As the gateway does it: an exact path wins, then the first pattern that fits
+# (longest first), then the longest prefix. Only the matches of that one path
+# are asked for the method; no other path gets a second chance.
+matches = {}
+for rule in spec["rules"]:
+    if rule.get("backendRefs"):
         for m in rule.get("matches", [{"path": {"type": "PathPrefix", "value": "/"}}]):
-            if m.get("method", method) != method:
-                continue
             p = m.get("path", {"type": "PathPrefix", "value": "/"})
-            v = p["value"]
-            if p["type"] == "Exact" and path == v:
-                return True
-            if p["type"] == "PathPrefix" and (path == v or path.startswith(v.rstrip("/") + "/")):
-                return True
-            if p["type"] == "RegularExpression" and re.fullmatch(v, path):
-                return True
-            if p["type"] not in ("Exact", "PathPrefix", "RegularExpression"):
-                raise AssertionError(f"unexpected match type {p['type']}")
-    return False
+            assert p["type"] in ("Exact", "PathPrefix", "RegularExpression"), f"unexpected match type {p['type']}"
+            matches.setdefault((p["type"], p["value"]), []).append(m.get("method"))
+
+def location(path):
+    if ("Exact", path) in matches:
+        return "Exact", path
+    for v in sorted((v for t, v in matches if t == "RegularExpression"), key=lambda v: (-len(v), v)):
+        if re.match(v, path):
+            return "RegularExpression", v
+    prefixes = [v for t, v in matches if t == "PathPrefix" and (path == v or path.startswith(v.rstrip("/") + "/"))]
+    return ("PathPrefix", max(prefixes, key=len)) if prefixes else None
+
+def reachable(path, method="GET"):
+    where = location(path)
+    return where is not None and any(m in (None, method) for m in matches[where])
 
 for path in ["/", "/camera", "/units/crew-01/camera", "/units/crew-01/v1/state", "/units/crew-01/v1/camera/ws", "/v1/units/stream", "/v1/squads/stream", "/signin", "/auth/login/options", "/auth/methods", "/auth/xbox/start", "/auth/xbox/callback", "/v1/work/crew-01/stop", "/v1/jobs", "/v1/jobs/abc/cancel", "/v1/places", "/v1/heatmap", "/static/console.js", "/v1/insights", "/v1/capacity", "/v1/units/crew-01/explain", "/v1/units/crew-01/inventory/changes", "/v1/events", "/v1/replay/positions", "/v1/alerts", "/v1/alerts/stream", "/v1/alerts/abc/ack", "/v1/alerts/abc/mute", "/v1/explorer/events", "/v1/explorer/tail", "/v1/explorer/views"]:
     assert reachable(path), f"{path} should be routed"
@@ -57,14 +67,15 @@ for method in ["GET", "POST"]:
 for method in ["PUT", "PATCH", "DELETE"]:
     assert not reachable("/v1/appearance", method), f"{method} /v1/appearance must not be routed"
 for method, paths in {
-    "GET": ["/v1/units", "/v1/worlds", "/v1/units/crew-01/lifecycle"],
+    "GET": ["/v1/units", "/v1/worlds", "/v1/units/crew-01/lifecycle", "/v1/units/crew-01/drain"],
+    "POST": ["/v1/units/crew-01/drain", "/v1/units/crew-01/undrain", "/v1/units/crew-01/retry", "/v1/units/crew-01/offboard/abandon-return", "/v1/alerts/rules/under_attack/mute"],
 }.items():
     for path in paths:
         for m in ["GET", "POST", "PUT", "PATCH", "DELETE"]:
-            want = m == method
+            want = m == method or path.endswith("/drain") and m in ("GET", "POST")
             assert reachable(path, m) == want, f"{m} {path}: routed is {not want}, want {want}"
 # What a unit says of itself, and what an operator may not do from outside.
-for path in ["hello", "phase", "unit-events", "events", "work", "chest/begin", "chest/keep", "chest/end", "offboard", "offboard/x", "drain/x", "drainx", "lifecycle/x"]:
+for path in ["hello", "phase", "unit-events", "events", "work", "chest/begin", "chest/keep", "chest/end", "offboard", "offboard/x", "offboard/abandon-return/x", "undrain/x", "retry/x", "drain/x", "drainx", "lifecycle/x"]:
     for m in ["GET", "POST"]:
         assert not reachable(f"/v1/units/crew-01/{path}", m), f"{m} /v1/units/{{id}}/{path} must not be routed"
 for path in ["/v1/units/", "/v1/units/crew-01", "/v1/units/crew-01/x/drain", "/v1/worldsx", "/v1/worlds/x", "/v1/alerts/rules", "/v1/alerts/rules/x/ack", "/v1/alerts/rules/x/y/mute"]:
