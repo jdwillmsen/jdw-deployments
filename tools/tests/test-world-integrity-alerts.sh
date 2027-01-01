@@ -1764,6 +1764,38 @@ tests:
         exp_samples: [{value: 0}]
 EOF
 
-( cd "$work" && promtool test rules tests-archive-baseline.yaml ) || fail "world-archive baseline tests did not pass"
+# promtool evaluates a file's cases one after another on one core, and these are
+# by far the slowest in the repo, so each case gets its own file and four run at
+# once. The expected count is written out so that a case which stops being split
+# or run fails the suite instead of vanishing.
+baseline_cases=15
+python3 - "$work" "$baseline_cases" <<'PY' || fail "could not split the world-archive baseline tests"
+import sys, yaml
+work, want = sys.argv[1], int(sys.argv[2])
+doc = yaml.safe_load(open(f"{work}/tests-archive-baseline.yaml"))
+cases = doc.pop("tests")
+assert len(cases) == want, f"expected {want} baseline cases, found {len(cases)}; update baseline_cases"
+for i, case in enumerate(cases, 1):
+    with open(f"{work}/tests-archive-baseline-{i}.yaml", "w") as f:
+        yaml.safe_dump({**doc, "tests": [case]}, f, sort_keys=False, width=float("inf"))
+PY
+
+# The exit status goes to a file, and xargs is never handed a failure: every case
+# runs and every failure is reported, in case order rather than interleaved.
+# shellcheck disable=SC2016 # the inner shell expands its own argument
+seq "$baseline_cases" | xargs -P 4 -I{} sh -c \
+  'promtool test rules "$1.yaml" >"$1.log" 2>&1; echo "$?" >"$1.rc"' \
+  sh "$work/tests-archive-baseline-{}"
+
+baseline_failed=0
+for i in $(seq "$baseline_cases"); do
+  case_file="$work/tests-archive-baseline-$i"
+  [ "$(cat "$case_file.rc" 2>/dev/null)" = 0 ] && continue
+  echo "world-archive baseline case $i of $baseline_cases failed:"
+  cat "$case_file.log" 2>/dev/null || echo "it never ran"
+  baseline_failed=$((baseline_failed + 1))
+done
+[ "$baseline_failed" = 0 ] || fail "$baseline_failed world-archive baseline case(s) did not pass"
+echo "  ok: $baseline_cases world-archive baseline cases"
 
 echo "PASS: chunk loss pages within one census, survives the map pod going away and the server regenerating the ground, the corruption line outlives the restart it causes, a growing world pages nothing, and the archive baseline no longer resets when the exporter pod moves"
