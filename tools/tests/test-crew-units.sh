@@ -37,6 +37,13 @@ lab_units = {"crew-21": "mender", "crew-22": "builder"}
 own_claim = {"crew-01", "crew-02", "crew-03"}
 roles = {"miner", "chopper", "hauler", "shaft"}
 
+# Only the units step back when room is short; the game server keeps its place.
+for d in docs:
+    if d.get("kind") in ("Deployment", "StatefulSet"):
+        low = d["spec"]["template"]["spec"].get("priorityClassName") == "tenant-low"
+        unit = d["metadata"]["name"] in want or d["metadata"]["name"] in ("crew-23", "crew-27")
+        assert low == unit, f"{d['metadata']['name']}: tenant-low is {low}"
+
 # Units on another server (templates/_helpers.tpl, crew.onLab): a person's
 # account on fwb-seed, held at 0 replicas until the owner tests it. They get a
 # Deployment and a Service like any unit but none of the lab's wiring.

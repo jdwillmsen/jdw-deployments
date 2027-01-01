@@ -27,6 +27,9 @@ spec:
       labels:
         {{- include "crew.labels" $unit.id | nindent 8 }}
     spec:
+      {{- with $.Values.crew.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
