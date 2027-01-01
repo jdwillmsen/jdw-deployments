@@ -5,9 +5,8 @@ beside the nightly copies? Numbers are from 2026-12-31, after that night's
 backup: the job's own metrics and log. The claim itself was not listed, and
 nothing on it was changed.
 
-**The claim must grow before this is enabled. Suggested size: 60Gi.**
-`backup.size` stays 30Gi in this change: a PVC cannot shrink, so growing it is
-the owner's decision.
+**Not at 30Gi, so the claim grows to 60Gi with this change.** The owner chose
+that on 2026-12-31. A PVC cannot shrink, so it cannot be undone.
 
 ## Measured
 
@@ -63,4 +62,4 @@ The "during a hold" row assumes `budgetBytes` lets 20 nightly archives stay;
 at 16Gi today it allows fewer.
 
 The monthly copies build up one a month, so the claim does not fill on the
-first day. Growing it first avoids having to watch for the month it does.
+first day. Growing it now avoids having to watch for the month it does.

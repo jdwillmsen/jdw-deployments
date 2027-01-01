@@ -226,14 +226,13 @@ them aside first if they are still wanted. The files stay
 nightly archive ([restore runbook](../../docs/minecraft-fwb-restore-runbook.md)).
 `backup_monthly_newest_month` is the month of the newest copy (year*12+month);
 `JdwillmsenMinecraftWorldMonthlyBackupMissing` warns from day 7, and in the
-first week if last month has none. Space for 12 monthly copies on the 30Gi
-claim is in `docs/minecraft-fwb-monthly-backup-space.md`. The claim size is
-unchanged until that growth is approved.
+first week if last month has none. The 60Gi claim is sized for
+12 monthly copies in `docs/minecraft-fwb-monthly-backup-space.md`.
 
-**Sizing.** The claim is 30Gi (32.21 GB). A run also needs the staging copy and
+**Sizing.** The claim is 60Gi (64.42 GB). A run also needs the staging copy and
 the `.partial` on the same claim, each about the archive's size. At 819 MB an
-archive, 20 archives plus both is 18.1 GB, 56% of the claim, and the archive
-is growing, hence a byte budget rather than a count alone. Incident and manual
+archive, 20 archives plus both is 18.1 GB, 28% of the claim before the monthly
+copies, and the archive is growing, hence a byte budget rather than a count alone. Incident and manual
 archives kept on the claim are outside the budget; in 2026-11 about 6.5 GB of
 them filled the then 20Gi claim and failed a nightly run. In practice the
 budget, not `hardMax`, holds about 18 archives at that size, because the job
