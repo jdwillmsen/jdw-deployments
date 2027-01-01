@@ -20,6 +20,10 @@ charts/<name>/             the chart each app points at
 An entry names the chart by `chartPath` within this repo, so charts are
 self-contained here rather than referenced remotely.
 
+`syncWave` is written onto the Application but does not make one Application
+wait for another. An Application that starts too early is retried a few times,
+then waits for a new revision or a manual sync.
+
 ## Charts
 
 | Chart | What |
