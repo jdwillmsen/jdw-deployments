@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
 # Runs the gates GitHub would run, on this machine.
 #
-# Exists because Actions is blocked for the rest of a billing cycle once the
-# free minutes are gone and no payment method is on file -- account-wide,
-# public repositories included, so nothing on this account builds until the
-# month turns over. Merging still has to be safe in the meantime, and "it
-# looked fine" is not the standard the ruleset was enforcing.
+# For checking a change before pushing it, and for the case where Actions cannot
+# run at all.
 #
 # This is a stand-in for CI, not a replacement for it. It runs the same
 # commands against the same tree; it does not run them on a clean machine, and
-# it cannot prove the workflow files themselves are valid. When Actions comes
-# back, the real run is still the one that counts.
+# it cannot prove the workflow files themselves are valid. The real run is the
+# one that counts.
 #
 #   tools/ci-local             # every gate
 #   tools/ci-local lint template
@@ -184,10 +181,9 @@ g_tools_tests() {
 
 # --- gates the reusable jdwlabs workflows provide ------------------------
 #
-# Run through Docker because neither tool is installed here and neither is
-# worth a permanent install for a thirteen-day gap. Skipped rather than failed
-# when Docker is missing, so this script stays useful on a machine that has
-# none -- a skipped scanner is visible in the output and an absent one is not.
+# Run through Docker so that neither tool has to be installed. Without Docker
+# the gate says SKIP and then counts as failed, so a scan that did not run never
+# reads as one that passed.
 
 # shellcheck disable=SC2329 # dispatched by name
 g_gitleaks() {
