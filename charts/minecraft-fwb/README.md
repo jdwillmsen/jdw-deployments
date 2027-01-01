@@ -629,9 +629,19 @@ started by hand. Neither one logs the key.
 The key can read that one object and nothing else. It is made with the owner's
 approval and kept in Vault; only `access_key` and `secret_key` are read.
 
-`map.rendererCopy.enabled` is off until the key is stored, because an
-ExternalSecret with nothing to read would mark the whole app Degraded. Turn it
-on in its own change, then run the check.
+Two things have to exist before the jobs can work, and nothing here makes them:
+
+- the kv document `minecraft-fwb-map-renderer` in Vault, with `access_key` and
+  `secret_key`. It is read through the cluster's `vault` ClusterSecretStore, the
+  one the chart's other Vault secrets use;
+- the archive, in the bucket and under the name in `map.rendererCopy`, with the
+  sha256 in `archiveSha256`.
+
+**A missing Vault entry or field marks the whole app Degraded**, through the
+ExternalSecret, so store the key before turning this on. A wrong key does not:
+only the check job shows it. Nothing watches the archive itself. Run the check once after this is turned on, and after any change
+to the key, the store or the archive: nothing runs it by itself. The first line
+below should read `SecretSynced` before that.
 
 If the archive moves to another S3 server, change `endpoint`, `region`,
 `bucket`, `object` and `caCert` under `map.rendererCopy` (`archiveSha256` too
@@ -643,6 +653,8 @@ from.
 ```bash
 ns=jdwillmsen-prd
 map=jdwillmsen-minecraft-fwb-prd-map
+kubectl -n $ns get externalsecret $map-renderer-copy
+
 # Fetches, verifies and unpacks. Mounts no map volume.
 kubectl -n $ns create job --from=cronjob/$map-renderer-check renderer-check
 kubectl -n $ns wait --for=condition=complete job/renderer-check --timeout=15m
@@ -654,6 +666,37 @@ kubectl -n $ns create job --from=cronjob/$map-renderer-restore renderer-restore
 kubectl -n $ns wait --for=condition=complete job/renderer-restore --timeout=15m
 kubectl -n $ns logs job/renderer-restore
 ```
+
+**When a job fails**, `kubectl wait` does not say so: it waits for success until
+its 15 minutes are up. If it is still waiting after a minute or two, look from
+another terminal:
+
+```bash
+kubectl -n $ns get job renderer-check
+kubectl -n $ns get pod -l job-name=renderer-check
+kubectl -n $ns logs job/renderer-check
+```
+
+- The job reads `Failed`: the log says why.
+- The pod reads `CreateContainerConfigError`: the Secret is missing, so look at
+  the ExternalSecret. There is no log, and the job fails at its 15 minute limit.
+- The restore's pod reads `Pending`: the map pod is not running.
+
+A finished job stays for a day, and a second run under the same name is refused
+until then. Delete the old one first, with
+`kubectl -n $ns delete job renderer-check` (or `renderer-restore`). A failed one
+also keeps the cluster's `KubeJobFailed` warning up until it is deleted.
+
+**What the check proves:** the archive can be fetched, is the one expected and
+unpacks. It does not start the renderer, so it does not prove that the old build
+still draws the map.
+
+**Network rules.** Both jobs need TCP to the store in `endpoint`
+(192.168.1.205, port 9000). `jdwillmsen-prd` does not enforce its network
+policies today. Once it does, that address is refused, because the namespace's
+external allow covers port 443 only and leaves out 192.168.1.0/24. It then needs
+an entry under `extraNetworkPolicies` for this namespace in the platform repo's
+`tenants/jdwillmsen/tenant.yaml`; the chart may not create one.
 
 Going back to an earlier map release needs the restore only when
 `tools/unmined/` no longer holds that release's build; the map keeps every build

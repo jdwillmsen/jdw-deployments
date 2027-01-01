@@ -2575,13 +2575,13 @@ map:
   # lost that build. See README, "Going back to the
   # earlier renderer". Neither job runs by itself.
   rendererCopy:
-    # Off until the store exists and holds the key: an ExternalSecret with
-    # nothing to read would mark the whole app Degraded.
-    enabled: false
+    # Needs the key below in Vault. Without it both jobs fail and the whole app
+    # reads Degraded.
+    enabled: true
     # Where the read-only key is: a kv document holding access_key and
     # secret_key. The key is never in this repository.
     secretStore:
-      name: vault-jdwillmsen
+      name: vault
       kind: ClusterSecretStore
     vaultKey: minecraft-fwb-map-renderer
     # Where it is read from. These and the two checksums are all that changes if
