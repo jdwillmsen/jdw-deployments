@@ -113,7 +113,25 @@ says it cannot write to the volume. **Do not send `stop`, delete the pod, or
 restart anything.** A restart or a remount can start a disk repair that drops
 files, which is how world data was lost on 2026-08-30.
 
-1. Copy the world off the volume first. While the server container is running:
+1. Pause the jobs that can restart the server by themselves:
+
+   ```bash
+   for j in scheduled-restart listener-watchdog hold-wedge-watchdog; do
+     kubectl -n jdwillmsen-prd patch cronjob jdwillmsen-minecraft-fwb-prd-$j -p '{"spec":{"suspend":true}}'
+   done
+   ```
+
+   While they are paused there is no daily restart, and a server that stops
+   listening or sticks with saving paused is not restarted by itself. The pause
+   does not stop the cluster restarting a server process that exits, or a merged
+   change to the server's settings from rolling it, so merge none meanwhile. A restart job
+   already running is not stopped by the pause and can still restart the server. Look with
+   `kubectl -n jdwillmsen-prd get jobs`. If a `scheduled-restart`, `listener-watchdog` or
+   `hold-wedge-watchdog` job is still running, stop it now: `kubectl -n jdwillmsen-prd delete
+   pod -l job-name=<that job's name> --grace-period=1`. The job does not start another. Do not
+   use `delete job` for this, which can let it run on for 30 seconds. Never do this to a backup
+   job.
+2. Copy the world off the volume first. While the server container is running:
 
    ```bash
    kubectl -n <namespace> exec <release>-minecraft-bedrock-0 -c <release>-minecraft-bedrock -- \
@@ -123,9 +141,16 @@ files, which is how world data was lost on 2026-08-30.
    Check the archive lists cleanly with `tar -tf`. If the container is not
    running there is nothing to exec into: go to the owner now, and do not
    improvise a mount.
-2. Involve the owner before anything else touches the pod. Note the newest
+3. Involve the owner before anything else touches the pod. Note the newest
    backup and map generation so the options are known
    ([restore runbook](minecraft-fwb-restore-runbook.md)).
+4. Once the disk is fixed and the owner agrees, switch the restart jobs back on:
+
+   ```bash
+   for j in scheduled-restart listener-watchdog hold-wedge-watchdog; do
+     kubectl -n jdwillmsen-prd patch cronjob jdwillmsen-minecraft-fwb-prd-$j -p '{"spec":{"suspend":false}}'
+   done
+   ```
 
 ## Superseded revision
 

@@ -59,7 +59,9 @@ bytes, first and last modification time of the lost files).
 
 `enforce` mode, damage found: the pod sits in `Init:0/N` and the server never opens the
 db. Nothing is repaired, so nothing is lost beyond what the crash already took. It pages
-(see the chart's alerts). Two ways out:
+(see the chart's alerts). Pause the backup and the restart jobs first (step 1 of [World chunk
+loss](../charts/minecraft-fwb/README.md#world-chunk-loss)), and switch them on again with its
+last step. Two ways out:
 
 **Restore a good world** (preferred): `tools/world-restore`, below. When it finishes the
 server is scaled back up and the guard passes.
@@ -70,7 +72,7 @@ server is scaled back up and the guard passes.
 kubectl -n "$N" exec "$POD" -c world-guard -- touch /data/.world-guard-accept
 ```
 
-Any agent may do this on a page, and must log it on JDW-341 (who, when, the report). The
+Only after the owner has said yes to losing these parts, and log it on JDW-341 (who, when, the report). The
 guard deletes the file when it uses it, and deletes a stale one when the world is clean, so
 one `touch` accepts one finding. Putting a release back to `warn`, and then to `enforce` again, is an R3 change.
 
@@ -100,8 +102,9 @@ FWB server was flipped on 2026-11-23 (JDW-365) after `warn` logged three true ho
 init containers are rendered without templating, so the flip is one line in the values file that
 carries the container.
 
-**Operators:** under `enforce` the pod waits in `Init` for as long as the damage stands. Restore
-or accept (above) within 24 h of the page; do not leave it held.
+**Operators:** under `enforce` the pod waits in `Init` for as long as the damage stands.
+Restore, or accept (above, only with the owner's yes), within 24 h of the page; do not leave it
+held.
 
 ## Assisted restore
 
