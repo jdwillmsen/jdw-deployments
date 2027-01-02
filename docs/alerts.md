@@ -444,6 +444,27 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 
 - **Fixed when:** the panels show numbers.
 
+### FWB world warnings may be deaf: the console link is down
+
+`JdwillmsenMinecraftConsoleLinkDown`
+
+- **You notice:** Nothing; the helper bot may stop answering.
+- **Means:** For 15 minutes the console link to the server has been down or not reporting. The
+  paused-saving warning and one world damage warning hear only through it.
+- **Urgency:** Same day; read the server log now.
+- **Do nothing if:** the server was switched off for planned work.
+- **First step:** look for damage lines (the other damage warning reads the log directly), then read
+  the link's own log. Do not restart FWB for this. Before any restart ask: planned work, anybody
+  playing?
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=6h | grep -aE "NOT OK|Level corruption" | tail -5
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c console-bridge --tail=20
+  ```
+
+- **Fixed when:** the alert resolves. Then check saving was resumed (see [saving may have
+  stopped](#fwb-may-have-stopped-saving-the-world-to-disk)): what was printed meanwhile may be missed.
+
 ## FWB world and backups
 
 Pausing the nightly backup and the restart jobs is step 1 of [world chunk loss](../charts/minecraft-fwb/README.md#world-chunk-loss). **Switch them on again**
