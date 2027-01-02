@@ -130,7 +130,9 @@ lacks() { [[ "$1" != *"$2"* ]] || fail "$3: '$2' appeared and must not have: $1"
 tellraws() { grep -c '^__TELLRAW__' <<<"$1" || true; }
 
 # --- map only ----------------------------------------------------------------
-out="$(run FAKE_LIVE_MAP=old)"
+# Later `run` arguments override the helper's LEAD_SECONDS=1. A long countdown
+# lets a slow machine finish well under it, while a real wait cannot.
+out="$(run FAKE_LIVE_MAP=old LEAD_SECONDS=30)"
 has "$out" "Web map updating" "a map-only change announces the map"
 has "$out" "game is not affected" "the message says the game is unaffected"
 lacks "$out" "Server update incoming" "a map-only change"
@@ -138,7 +140,7 @@ lacks "$out" "seconds until" "a map-only change"
 lacks "$out" "Updating now" "a map-only change"
 [ "$(tellraws "$out")" = 1 ] || fail "a map-only change sends exactly one line: $out"
 elapsed="$(cat "$work/elapsed")"
-[ "$elapsed" -le 3 ] || fail "a map-only change held the sync for ${elapsed}s"
+[ "$elapsed" -lt 20 ] || fail "a map-only change held the sync for ${elapsed}s"
 echo "  ok: a map-only change sends one line and no countdown"
 
 out="$(run FAKE_LIVE_MAP=old MAP_MESSAGE='Map: back soon')"
