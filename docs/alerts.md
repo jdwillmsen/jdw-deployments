@@ -53,10 +53,10 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 - **You notice:** Nothing in game.
 - **Means:** Saving was paused for a map copy and not confirmed resumed for 10 minutes. Recent changes are lost if the server dies.
 - **Urgency:** Now.
-- **First step:** look for `Changes to the world are resumed`. If it is missing, follow the runbook; do not restart. Before any later restart, ask if planned work is running and anybody is playing.
+- **First step:** the last line should be `Changes to the world are resumed`. If it is `Saving...` or nothing, follow the runbook; do not restart. Before any later restart, ask: planned work, anybody playing?
 
   ```bash
-  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=1h | grep -a "resumed"
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=1h | grep -aE "Saving\.\.\.|Changes to the world are resumed" | tail -3
   ```
 
 - **Fixed when:** the alert resolves (the bridge keeps retrying).
@@ -174,15 +174,15 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 
 - **Fixed when:** the alert resolves.
 
-### FWB skipped a planned restart because saving was paused
+### FWB skipped a restart because saving was paused
 
 `JdwillmsenMinecraftStopSkippedForSaveHold`
 
-- **You notice:** Nothing.
-- **Means:** A restart job saw saving paused and left the server running. It tries again on its next run.
-- **Urgency:** Can wait.
-- **Do nothing if:** it happened once, during the backup (04:00 UTC) or mob count (05:40 UTC).
-- **First step:** check whether one of those jobs is running.
+- **You notice:** Maybe nothing; maybe nobody can connect.
+- **Means:** A restart job saw saving paused and left the server running. The daily restart waits until tomorrow; the watchdog and version check try again.
+- **Urgency:** Now if you cannot join, else it can wait.
+- **Do nothing if:** you can join and it happened once, during the backup (04:00 UTC) or mob count (05:40 UTC).
+- **First step:** try to join, then see whether one of those jobs is running.
 
   ```bash
   kubectl -n jdwillmsen-prd get jobs
@@ -475,7 +475,7 @@ A test world. None of these affect FWB.
   kubectl -n jdwillmsen-prd top pod jdwillmsen-crew-lab-prd-minecraft-bedrock-0
   ```
 
-- **Fixed when:** it drops below the limit; if it keeps climbing, an agent turns the daily restart back on.
+- **Fixed when:** it is under 75% and the alert resolves; if it keeps climbing, an agent turns the daily restart back on.
 
 ### The crew lab server restarted or ran out of memory
 

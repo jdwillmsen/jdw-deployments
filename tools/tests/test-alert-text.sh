@@ -145,6 +145,9 @@ def check(rules, page):
             if word:
                 problems.append(f"{name}: {field} says {word[0]!r}")
         if name not in OLDER:
+            wanted = REPO + DOC + "#" + slug(notes.get("summary", ""))
+            if url and url != wanted:
+                problems.append(f"{name}: runbook_url is not its own entry: {url}")
             problems += [f"{name}: no {f}" for f in FIELDS if not notes.get(f, "").strip()]
     for heading, body in entries(page).items():
         mine = linked.get(slug(heading), [])
@@ -198,6 +201,8 @@ for word in ("pod", "Containers", "metric", "TPS", "OOM-killed"):
             broken(lambda a: a.update({field: f"The {word} is broken"})), f"{field} says")
 cases["a runbook link to a missing anchor"] = (
     broken(lambda a: a.update(runbook_url=REPO + DOC + "#nowhere")), "anchor that is not there")
+cases["a rule pointing at another section"] = (
+    broken(lambda a: a.update(runbook_url=REPO + DOC + "#crew-lab")), "not its own entry")
 cases["a page link to a missing anchor"] = (
     check(rules, page + "\n[x](../charts/minecraft-fwb/README.md#nowhere)\n"), "anchor that is not there")
 cases["an entry with no rule"] = (
