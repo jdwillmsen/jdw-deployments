@@ -31,9 +31,16 @@ spec:
             severity: critical
             namespace: {{ .Release.Namespace }}
           annotations:
-            summary: "Minecraft FWB is held before its world opens"
-            description: "The world guard found tables the database's MANIFEST names that are missing, empty or the wrong size, and is holding the server in Init so it cannot repair them away. Nobody can join until this is resolved. The guard's log line and /data/.world-guard/report.json name the files and the bytes. Restore a good world with tools/world-restore (preferred), or let the server repair and accept the loss with `touch /data/.world-guard-accept` in the world-guard container, and log which on JDW-341. Do not delete the pod. Restore or accept within 24 h. charts/minecraft-fwb/README.md, \"World guard held\"; docs/minecraft-fwb-restore-runbook.md."
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-guard-held"
+            summary: "FWB is held closed because world files look damaged"
+            description: >-
+              The server is held so damaged files are not repaired away. Ask: planned work? Anybody
+              playing? Do not delete the pod or restart. Pause the nightly backup and the restart
+              jobs, read the guard report, then restore; ask the owner before accepting any loss.
+              Switch them on again once the world is restored or the owner accepts the loss. Decide
+              within 24 hours.
+            action: "Ask: planned work? Anybody playing? Do not delete the pod or restart. Pause the nightly backup and the restart jobs, read the guard report, then restore; ask the owner before accepting any loss. Switch them on again once the world is restored or the owner accepts the loss. Decide within 24 hours."
+            resolved_summary: "FWB is no longer held closed; that does not show the world is whole"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-held-closed-because-world-files-look-damaged"
 {{- end }}
 {{- if and .Values.worldGuard.alerts.enabled .Values.worldIntegrity.enabled .Values.worldIntegrity.loki.enabled }}
 ---
@@ -62,7 +69,12 @@ data:
               severity: critical
               namespace: {{ .Release.Namespace }}
             annotations:
-              summary: "Minecraft FWB world guard found damage and let the server start"
-              description: "The world guard is in warn mode: it found tables the database's MANIFEST names that are missing, empty or the wrong size, and the server was started anyway, so it will drop them in its repair. This is the loss the guard exists to stop; in enforce mode the pod would be held. Stop the backup before it rotates the last good archive away, do not restart the server, and restore: tools/world-restore, or charts/minecraft-fwb/README.md, \"World guard held\" and \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-guard-held"
+              summary: "FWB started with damaged world files and may drop part of the world"
+              description: >-
+                The server started despite damaged world files. Ask: planned work? Anybody playing? Do
+                not restart FWB. Pause the nightly backup and the restart jobs, then follow the runbook
+                to restore. Switch them on again once the world is restored and checked.
+              action: "Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs, then follow the runbook to restore. Switch them on again once the world is restored and checked."
+              resolved_summary: "The damage warning has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-started-with-damaged-world-files-and-may-drop-part-of-the-world"
 {{- end }}

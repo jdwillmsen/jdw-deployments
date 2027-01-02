@@ -16,6 +16,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 # file added there is rendered here too.
 render() {
   local app="$1" chart="$2" file
+  shift 2
   local -a values=()
   while read -r file; do
     values+=(-f "$here/charts/$chart/$file")
@@ -27,10 +28,13 @@ PY
 )
   [ "${#values[@]}" -gt 0 ] || fail "no values files for $app in argocd/prd/config.yaml"
   helm template "jdwillmsen-$app" "$here/charts/$chart" --namespace jdwillmsen-prd \
-    "${values[@]}" > "$work/$chart.yaml"
+    "${values[@]}" "$@" > "$work/$chart.yaml"
 }
 
-render minecraft-fwb-prd minecraft-fwb
+# The browser checks are off in the live values; their rules are read all the same.
+render minecraft-fwb-prd minecraft-fwb --set map.checks.enabled=true --set map.checks.secret.create=true \
+  --set map.checks.networkPolicyEnforced=true \
+  --set "map.checks.image.digest=sha256:$(printf '0%.0s' {1..64})"
 render crew-lab-prd crew-lab
 
 python3 - "$here" "$work/minecraft-fwb.yaml" "$work/crew-lab.yaml" <<'PY' || fail "alert text"
@@ -40,19 +44,11 @@ root = pathlib.Path(sys.argv[1])
 DOC = "docs/alerts.md"
 REPO = "https://github.com/jdwillmsen/jdw-deployments/blob/main/"
 FIELDS = ("summary", "description", "action", "runbook_url", "resolved_summary")
+# A reader told to pause a job is told when to switch it on again, or it stays
+# paused: the backup's own alarm is silent while it is.
+PAUSE = re.compile(r"\b(pause|pausing|suspend|suspending)\b", re.I)
+RESUME = re.compile(r"\b(switch(ed)?\b[^.]*\bon again|switch(ed)?\b[^.]*\bback on)", re.I)
 JARGON = re.compile(r"\b(pods?|containers?|metrics?|TPS|OOM\w*)\b", re.I)
-
-# These had a runbook of their own before docs/alerts.md and still carry their
-# older wording. Every other rule needs all five fields; do not add to this list.
-OLDER = {"JdwillmsenMinecraft" + name for name in (
-    "BackupMissed", "MapLiveStale", "MapLiveNeverStarted", "ServerStaleRevision",
-    "WorldArchiveChunksDropped", "WorldArchiveRetentionFailed", "WorldArchiveRetentionHeld",
-    "WorldArchiveShrank", "WorldArchiveUnquiesced", "WorldBackupClaimFilling",
-    "WorldChunkCountDropped", "WorldChunksLost", "WorldCorruptionLogged",
-    "WorldCorruptionReported", "WorldGuardHeld", "WorldGuardWouldHold",
-    "WorldMonthlyBackupMissing", "WorldNotCensused", "WorldVolumeFillingFast",
-    "WorldVolumeReadOnly")}
-
 
 def rules_in(path):
     for doc in yaml.safe_load_all(open(path)):
@@ -140,16 +136,27 @@ def check(rules, page):
                 problems.append(f"{name}: {problem}")
             if url[len(REPO):].partition("#")[0] == DOC:
                 linked.setdefault(url.partition("#")[2], []).append(r)
+        for field in ("description", "action"):
+            text = " ".join(notes.get(field, "").split())
+            if PAUSE.search(text) and not RESUME.search(text):
+                problems.append(f"{name}: {field} says to pause, not when to switch on again")
+            # Pausing only the backup leaves the daily restart to reopen a damaged world.
+            if PAUSE.search(text) and "restart jobs" not in text:
+                problems.append(f"{name}: {field} pauses without naming the restart jobs")
         for field in ("summary", "resolved_summary"):
             word = JARGON.search(notes.get(field, ""))
             if word:
                 problems.append(f"{name}: {field} says {word[0]!r}")
-        if name not in OLDER:
-            wanted = REPO + DOC + "#" + slug(notes.get("summary", ""))
-            if url and url != wanted:
-                problems.append(f"{name}: runbook_url is not its own entry: {url}")
-            problems += [f"{name}: no {f}" for f in FIELDS if not notes.get(f, "").strip()]
+        wanted = REPO + DOC + "#" + slug(notes.get("summary", ""))
+        if url and url != wanted:
+            problems.append(f"{name}: runbook_url is not its own entry: {url}")
+        problems += [f"{name}: no {f}" for f in FIELDS if not notes.get(f, "").strip()]
     for heading, body in entries(page).items():
+        text = " ".join(body.split())
+        if PAUSE.search(text) and not RESUME.search(text):
+            problems.append(f"{DOC}: entry {heading!r} says to pause, not when to switch on again")
+        if PAUSE.search(text) and "restart jobs" not in text:
+            problems.append(f"{DOC}: entry {heading!r} pauses without naming the restart jobs")
         mine = linked.get(slug(heading), [])
         if not mine:
             problems.append(f"{DOC}: entry with no rule: {heading}")
@@ -170,27 +177,19 @@ rules = [r for path in sys.argv[2:] for r in rules_in(path)]
 page = (root / DOC).read_text()
 
 # A rule behind a switch this render leaves off would pass by not being read.
-# The browser checks are off in the live values; their rules join the checks
-# above the day they are turned on.
-OFF = {"JdwillmsenMinecraftMap" + name for name in (
-    "ChecksFailing", "ChecksNeverRan", "ChecksStale", "ServiceExchangeFromOutside",
-    "ServiceExchangeRate", "ServiceExchangeRefused")}
 written = {name for chart in ("minecraft-fwb", "crew-lab")
            for f in (root / "charts" / chart / "templates").iterdir()
            for name in re.findall(r"^\s*- alert:\s*(\S+)", f.read_text(), re.M)}
-unread = written - {r["alert"] for r in rules} - OFF
+unread = written - {r["alert"] for r in rules}
 assert not unread, f"written in a chart but not rendered here: {sorted(unread)}"
 
 problems = check(rules, page)
 if problems:
     sys.exit("\n".join(problems))
 
-target = next(i for i, r in enumerate(rules) if r["alert"] not in OLDER)
-
-
 def broken(change):
     copied = copy.deepcopy(rules)
-    change(copied[target]["annotations"])
+    change(copied[0]["annotations"])
     return check(copied, page)
 
 
@@ -199,6 +198,19 @@ for word in ("pod", "Containers", "metric", "TPS", "OOM-killed"):
     for field in ("summary", "resolved_summary"):
         cases[f"{word} in {field}"] = (
             broken(lambda a: a.update({field: f"The {word} is broken"})), f"{field} says")
+for field in ("description", "action"):
+    cases[f"a pause with no way back in {field}"] = (
+        broken(lambda a: a.update({field: "Pause the nightly backup."})), f"{field} says to pause")
+cases["a pause with no way back on the page"] = (
+    check(rules, page.replace("switched on again", "left").replace("switch it on again", "leave it")
+          .replace("switch them on again", "leave them")), "says to pause, not when to switch on again")
+for verb in ("Pause", "Suspend"):
+    for field in ("description", "action"):
+        cases[f"{verb} of the backup alone in {field}"] = (
+            broken(lambda a: a.update({field: f"{verb} the nightly backup. Switch it on again."})),
+            f"{field} pauses without naming the restart jobs")
+cases["a page entry that pauses the backup alone"] = (
+    check(rules, page.replace("restart jobs", "other jobs")), "pauses without naming the restart jobs")
 cases["a runbook link to a missing anchor"] = (
     broken(lambda a: a.update(runbook_url=REPO + DOC + "#nowhere")), "anchor that is not there")
 cases["a rule pointing at another section"] = (

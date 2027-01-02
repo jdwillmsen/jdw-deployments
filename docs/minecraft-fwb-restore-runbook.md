@@ -67,12 +67,14 @@ The world, the scratch claim and the backup claim:
 The prd world guard runs in `enforce` mode (JDW-365). After a host crash that left
 tables the MANIFEST names missing, empty or short, the pod stays `Init:0/2`, the
 database is never opened and nothing is repaired, so this runbook's measurements are
-still possible on the untouched world. **Restore or acknowledge within 24 h**: restore
-as below (or `tools/world-restore`), or accept the loss with the accept file; both are
-in `charts/minecraft-fwb/README.md`, "World guard held". Suspend the backup first. The
-page is `JdwillmsenMinecraftWorldGuardHeld`; a quiesced=0 archive pages
-`JdwillmsenMinecraftWorldArchiveUnquiesced` and is not a restore source you can trust
-over the last quiesced one.
+still possible on the untouched world. **Restore, or accept the loss, within 24 h**: restore as
+below (or `tools/world-restore`), or, only after the owner has said yes to the loss, accept it
+with the accept file; both are in `charts/minecraft-fwb/README.md`, "World guard held". Pause
+the backup and the restart jobs first (step 1 of [World chunk
+loss](../charts/minecraft-fwb/README.md#world-chunk-loss)), and switch them on again with its
+last step once Step 4 below is checked. The page is `JdwillmsenMinecraftWorldGuardHeld`; a
+quiesced=0 archive pages `JdwillmsenMinecraftWorldArchiveUnquiesced` and is not a restore source
+you can trust over the last quiesced one.
 
 A held pod never started its server container, so there is no `Version:` line in its
 log for the verify step below. Take the version the server last resolved from the log
@@ -591,8 +593,8 @@ UTC, about 20 seconds after the scale-up). Then:
   `JdwillmsenMinecraftWorldArchiveChunksDropped` clears when that archive is
   within 2% of the best chunk count on disk. Retention stays held until the
   map's loss ledger is acknowledged ([README](../charts/minecraft-fwb/README.md#world-chunk-loss)).
-  If you accept the loss instead of restoring, set the baseline
-  ([Backup retention](../charts/minecraft-fwb/README.md#backup-retention)).
+  If you accept the loss instead of restoring, which needs the owner's yes first, set the
+  baseline ([Backup retention](../charts/minecraft-fwb/README.md#backup-retention)).
 * Delete the Job: `kubectl -n $N delete job $JOB`. Jobs made by hand with
   `--from=cronjob` sit outside the CronJob's history limits and are yours to
   remove.

@@ -1,0 +1,43 @@
+{{- if .Values.global.consoleBridge.enabled }}
+# The console bridge is the only ear two critical world alerts have:
+# JdwillmsenMinecraftSaveResumeOwed and JdwillmsenMinecraftWorldCorruptionReported
+# read its gauges. With its link to the server broken, or the bridge not
+# reporting, both stay quiet.
+#
+# Lines printed while the link is down are mostly lost: a reconnect replays only
+# the server's last 50 console lines.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-console-bridge
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: minecraft-fwb-console-bridge
+      rules:
+        - alert: JdwillmsenMinecraftConsoleLinkDown
+          # One expression for "down" and "gone", so that a server pod being
+          # replaced, which is first one and then the other, does not restart the
+          # clock.
+          #
+          # 15m: in the 7 days to 2027-01-02 the daily 16:40 UTC restart held
+          # the link down for at most 2 minutes, and the longest gap of any kind
+          # was the gauge missing for 9.5 minutes while the server pod was
+          # replaced.
+          expr: |
+            absent(mc_console_bridge_console_connected{namespace="{{ .Release.Namespace }}"} == 1)
+          for: 15m
+          labels:
+            severity: warning
+            namespace: {{ .Release.Namespace }}
+            tenant: jdwillmsen
+          annotations:
+            summary: "FWB world warnings may be deaf: the console link is down"
+            description: >-
+              For 15 minutes the console link to the server has been down or not reporting, so
+              the paused-saving warning and one world damage warning cannot be trusted. Check
+              the server log for damage. Do not restart FWB for this.
+            action: "Check the server log for damage. Do not restart FWB for this; before any restart ask: planned work? Anybody playing?"
+            resolved_summary: "The FWB console link is connected again; lines printed while it was down may be missed"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-world-warnings-may-be-deaf-the-console-link-is-down"
+{{- end }}

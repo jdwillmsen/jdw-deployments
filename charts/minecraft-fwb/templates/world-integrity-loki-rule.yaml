@@ -40,9 +40,14 @@ data:
               severity: critical
               namespace: {{ .Release.Namespace }}
             annotations:
-              summary: "Minecraft FWB logged world database corruption"
+              summary: "FWB says its world files are damaged"
               # The alert relay judges a growing loss on this number: the lines in the window.
               value: {{ `'{{ printf "%.0f" $value }}'` }}
-              description: "{{ "{{ $value }}" }} corruption line(s) from the server in the last {{ .Values.worldIntegrity.loki.window }}. The repair the server runs next drops whatever it cannot find, so a clean start afterwards is not a healthy world. Stop the backup before it rotates the last good archive away, then measure the loss with the map's chunk count. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: >-
+                The server logged damaged world data. Ask: planned work? Anybody playing? Do not restart
+                or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then
+                measure the loss. Switch them on again once the world is restored or found whole.
+              action: "Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              resolved_summary: "The damage report has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-says-its-world-files-are-damaged"
 {{- end }}

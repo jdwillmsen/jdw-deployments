@@ -39,12 +39,26 @@ it is the part a restore cannot be postponed on.
 **First, stop the loss getting worse.** The nightly backup rotates archives, so
 the clock on the last good copy is running:
 
-1. Suspend the backup CronJob, so tonight's run cannot push the good archive
-   out of the retention window.
+1. Suspend the backup and the restart jobs, so tonight's backup cannot push the
+   good archive out of the retention window and no job restarts the server into
+   a repair.
    ```bash
-   kubectl -n jdwillmsen-prd patch cronjob jdwillmsen-minecraft-fwb-prd-backup \
-     -p '{"spec":{"suspend":true}}'
+   for j in backup scheduled-restart listener-watchdog hold-wedge-watchdog; do
+     kubectl -n jdwillmsen-prd patch cronjob jdwillmsen-minecraft-fwb-prd-$j -p '{"spec":{"suspend":true}}'
+   done
    ```
+   `scheduled-restart` (16:40 UTC), `listener-watchdog` and `hold-wedge-watchdog` (every 5
+   minutes) can each restart the server. So can `version-check`, which is switched off; if it is
+   ever on, pause it too. The backup does not, and is paused to keep the good copy. Argo CD
+   leaves the pause in place: the chart sets no `suspend` on these jobs.
+
+   While they are paused: there are no new backups and
+   `JdwillmsenMinecraftBackupMissed` stays silent; there is no daily restart; a
+   server that stops listening is not restarted by itself; and a server stuck
+   with saving paused is not restarted either. The pause does not stop the
+   cluster restarting a server process that exits, or a merged change to the
+   server's settings from rolling it, so merge none meanwhile.
+
    Suspending stops runs that have not started, not one already in flight. The
    run starts at 04:00 UTC and takes about three minutes; if the alert arrived
    inside it, this prints the Job's name:
@@ -52,10 +66,15 @@ the clock on the last good copy is running:
    kubectl -n jdwillmsen-prd get cronjob jdwillmsen-minecraft-fwb-prd-backup \
      -o jsonpath='{.status.active[*].name}{"\n"}'
    ```
-   Let it finish and do not delete it. It may be holding the server's saves,
-   and what it trims is the oldest of the `backup.keep` (14) archives, never
-   the best one ([Backup retention](#backup-retention)). Suspending is still
-   right: it stops the damaged world adding archives.
+   Let a backup job finish and do not delete it. It may be holding the server's saves, and what
+   it trims is the oldest of the `backup.keep` (14) archives, never the best one ([Backup
+   retention](#backup-retention)). Suspending is still right: it stops the damaged world adding
+   archives. A restart job already running is not stopped by the pause and can still restart the
+   server. Look with `kubectl -n jdwillmsen-prd get jobs`. If a `scheduled-restart`,
+   `listener-watchdog` or `hold-wedge-watchdog` job is still running, stop it now: `kubectl -n
+   jdwillmsen-prd delete pod -l job-name=<that job's name> --grace-period=1`. The job does not
+   start another. Do not use `delete job` for this, which can let it run on for 30 seconds.
+   Never do this to a backup job.
 2. Do not restart the server pod to "see if it comes back clean". The repair the
    server runs at world open drops the records it cannot find, so a clean start
    is the damage being made permanent, not the world being intact.
@@ -98,7 +117,8 @@ next census reported 51,357 of 153,058 chunks missing.
 
 **If only the archive size fell.** `JdwillmsenMinecraftWorldArchiveShrank`
 reads bytes, so check what left before calling it loss or compaction. Suspend
-the backup first either way. Look for loss first, and call it compaction only
+the backup and the restart jobs first either way (step 1 above), and switch them on again with
+the last step below once no loss is found. Look for loss first, and call it compaction only
 when both checks below come out that way. The alert going quiet proves nothing:
 it stops within about 3.5 days on its own. Both searches are in Grafana's
 Explore, and Loki keeps 14 days.
@@ -157,15 +177,20 @@ specific to a chunk loss whichever source is used:
   the last one — and may hold losses nobody has looked at — is refused with 409
   rather than accepted in its place. Acknowledging is logged with the number of
   chunks it forgets. It is the only action that clears the alert without the
-  world being repaired, so it is also the wrong move while the loss is
-  unexplained.
+  world being repaired, so it is also the wrong move while the loss is unexplained. Without a
+  verified restore, acknowledge only after the owner has said yes to the loss.
 
-**Finally, turn the backup back on.**
+**Finally, turn the backup and the restart jobs back on**, once the world is
+restored and checked, no loss was found, or the owner accepted the loss.
 
 ```bash
-kubectl -n jdwillmsen-prd patch cronjob jdwillmsen-minecraft-fwb-prd-backup \
-  -p '{"spec":{"suspend":false}}'
+for j in backup scheduled-restart listener-watchdog hold-wedge-watchdog; do
+  kubectl -n jdwillmsen-prd patch cronjob jdwillmsen-minecraft-fwb-prd-$j -p '{"spec":{"suspend":false}}'
+done
 ```
+
+A backup whose 04:00 UTC run was missed starts as soon as it is switched on, so
+switch on only when the world is the one to keep.
 
 `JdwillmsenMinecraftWorldArchiveShrank` will keep firing until the median of the
 week's archives has moved past the restored size, and
@@ -284,6 +309,9 @@ Limits to know:
 taken before this change a count), create the ConfigMap the job reads; it is
 not chart-managed, so a sync leaves it alone:
 
+Only after the owner has said yes to losing these parts: this removes protection from the older,
+better archives, and they can then be deleted. Copy the best one aside first.
+
 ```bash
 kubectl -n jdwillmsen-prd create configmap jdwillmsen-minecraft-fwb-prd-backup-retention-ack \
   --from-literal=baseline=20261124T040000Z \
@@ -297,8 +325,8 @@ count; a count the job recorded wins. A malformed `baseline` or a malformed
 `chunks` line is ignored with a warning in the job log (so check the log after
 creating it); an unreadable ConfigMap makes retention run without it. Neither
 fails the backup. Delete the ConfigMap to withdraw it.
-Removing the best archive by hand clears the alert the same way and is the one
-thing retention cannot prevent.
+Removing the best archive by hand clears the alert the same way and is the one thing retention
+cannot prevent; do it only after the owner has said yes to losing what it holds.
 
 ### What each signal depends on
 
@@ -319,8 +347,11 @@ thing retention cannot prevent.
 is projected to be full within two hours at the rate of the last half hour
 (`worldVolumeAlert`). The 2026-11-22 incident grew 2 GiB in 100 minutes; normal
 churn (backup, map snapshots) is under 0.06 GiB per half hour. In the server
-container, `du -xh /data | sort -h | tail` names what is growing. Stop the
-writer first; raise the claim only if the data is wanted.
+container, `du -xh /data | sort -h | tail` names what is growing. Stop the writer first; raise
+the claim only if the data is wanted. Pause the restart jobs while you look, so none restarts
+the server on a full disk (step 1 of [volume
+read-only](../../docs/minecraft-fwb-joinability-runbook.md#volume-read-only)), and switch them
+on again with its step 4 once the disk has room.
 
 ## World guard held
 
@@ -336,8 +367,8 @@ Production runs `GUARD_MODE: enforce` (since JDW-365). On a damaged world the po
 beyond what the crash already took; the guard re-checks every 30 s. The only ways on
 are a clean check (after a restore) or an operator's accept file. A clean restart is
 unaffected: `orphan-newer-than-manifest` and the other warnings in the log are
-reported but never hold. **Restore or acknowledge within 24 h** of the page: a held
-server is an outage, and the next crash must be able to page again.
+reported but never hold. **Restore, or accept the loss with the owner's yes, within 24 h** of
+the page: a held server is an outage, and the next crash must be able to page again.
 
 What the guard is, what it checks and how it fails open are in
 [docs/world-guard.md](../../docs/world-guard.md). Short version: after a host loses
@@ -364,9 +395,9 @@ modified 20:36:14 to 20:36:36.
 
 ### Held (enforce)
 
-Do not delete the pod; the guard runs again and holds again. Suspend the backup so it
-cannot rotate the last good archive away (the first step of [World chunk
-loss](#world-chunk-loss)), then pick one:
+Do not delete the pod; the guard runs again and holds again. Suspend the backup and the restart
+jobs (the first step of [World chunk loss](#world-chunk-loss)), and switch them all on again
+with its last step. Then pick one:
 
 1. **Restore a good world** (the default). The map's retained generation is minutes old:
    choose it as in [Restoring from a retained generation](#restoring-from-a-retained-generation),
@@ -391,8 +422,8 @@ loss](#world-chunk-loss)), then pick one:
    kubectl -n $N exec $POD -c world-guard -- touch /data/.world-guard-accept
    ```
 
-   Any agent may do this on a page; log it on JDW-341 with the report. The guard uses the
-   file once and deletes it.
+   Only after the owner has said yes to losing these parts; log it on JDW-341 with the
+   report. The guard uses the file once and deletes it.
 
 ### Would hold (warn)
 
@@ -408,14 +439,14 @@ still fire as before. The enforce page does not have this gap (it reads state me
 
 The server is already running on the damaged database. Treat it as [World chunk
 loss](#world-chunk-loss) from the top, using the guard's report for the size of it:
-suspend the backup, do not restart the server (its repair is the loss), restore from a
-generation.
+suspend the backup and the restart jobs (step 1 there), do not restart the server (its repair is
+the loss), restore from a generation, and switch them on again with its last step.
 
 ### Rolling the guard back, and turning it on
 
-- Blocking wrongly: accept it (above), then set `GUARD_MODE: warn` in
-  `values-map-pack.yaml` (one line, announced like any change to this pod). Setting
-  `enforce` again after that needs the owner's sign-off.
+- Blocking wrongly: accept it (above, with the owner's yes), then set `GUARD_MODE: warn` in
+  `values-map-pack.yaml` (one line, announced like any change to this pod). Setting `enforce`
+  again after that needs the owner's sign-off.
 - Removing the init container (and the `world-sync` sidecar, if it has been turned on with
   `global.worldSync.enabled` in `values-prd.yaml`; it ships off) is chart-only and touches no data. The guard writes only
   `/data/.world-guard/report.json` and consumes `/data/.world-guard-accept`; it never
@@ -1424,11 +1455,10 @@ encrypted client-side by rclone crypt, so Drive holds only ciphertext under
   `backup.retention.regressPercent` under the most held off-site, or records
   chunks in the world-loss ledger. An acknowledged `baseline`
   ([Backup retention](#backup-retention)) releases the two chunk-count holds,
-  not the ledger one: each `.meta` keeps the ledger total of its night, so
-  acknowledge the loss in the map
-  (`POST /internal/v1/world/acknowledge`,
-  [World chunk loss](#world-chunk-loss)), and the hold
-  ends with the next archive taken after that.
+  not the ledger one: each `.meta` keeps the ledger total of its night, so acknowledge the loss
+  in the map (without a verified restore, only after the owner's yes) (`POST
+  /internal/v1/world/acknowledge`, [World chunk loss](#world-chunk-loss)), and the hold ends
+  with the next archive taken after that.
 - **Held copies** accumulate until `world/` fills its share. Once the hold is
   lifted, a run short of room deletes older copies before uploading, keeping
   `keep` of them with the best among those.

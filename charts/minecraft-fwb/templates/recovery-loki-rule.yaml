@@ -27,9 +27,14 @@ data:
               tenant: jdwillmsen
               namespace: {{ .Release.Namespace }}
             annotations:
-              summary: "Minecraft FWB volume is read-only: copy the world BEFORE anything restarts it"
-              description: "Do NOT send console stop, delete the pod or restart anything: a restart or remount can start a disk repair that drops files. First copy the world off the volume, then involve the owner."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/minecraft-fwb-joinability-runbook.md#volume-read-only"
+              summary: "FWB cannot write to its disk: touch nothing, copy the world first"
+              description: >-
+                The world disk went read-only. Ask: planned work? Anybody playing? Do not stop, restart
+                or delete anything, even with nobody online. Pause the restart jobs (runbook), copy the
+                world off the disk, then ask the owner. Switch them on again once the disk is fixed.
+              action: "Ask: planned work? Anybody playing? Do not stop, restart or delete anything, even with nobody online. Pause the restart jobs (runbook), copy the world off the disk, then ask the owner. Switch them on again once the disk is fixed."
+              resolved_summary: "No recent check reports the FWB disk as read-only; confirm before touching anything"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-cannot-write-to-its-disk-touch-nothing-copy-the-world-first"
           - alert: JdwillmsenMinecraftServerStaleRevision
             expr: |
               count(sum by (run) (count_over_time({namespace="{{ .Release.Namespace }}", container="recovery"} |= `"event":"stale_revision","pod":"{{ include "backup.serverPod" . }}"` | json run="run" [16m]))) >= 3
@@ -38,7 +43,12 @@ data:
               tenant: jdwillmsen
               namespace: {{ .Release.Namespace }}
             annotations:
-              summary: "Minecraft FWB is down on a superseded revision"
-              description: "Check the volume is not read-only and no backup or map snapshot is running (a stop never finishes while saving is paused). Then announce 120s and send console stop with nobody online. Never delete the pod or rollout restart."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/minecraft-fwb-joinability-runbook.md#superseded-revision"
+              summary: "FWB is down and stuck on an old setup"
+              description: >-
+                The server is not ready and will not move to its newer setup by itself. Ask: planned
+                work? Anybody playing? Check for a read-only disk (then touch nothing) and no backup or
+                map copy running. Follow the runbook; never delete the pod or rollout restart.
+              action: "Ask: planned work? Anybody playing? Check for a read-only disk (then touch nothing) and no backup or map copy running. Follow the runbook; never delete the pod or rollout restart."
+              resolved_summary: "FWB is no longer reported as stuck on an old setup; check that you can join"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-down-and-stuck-on-an-old-setup"
 {{- end }}

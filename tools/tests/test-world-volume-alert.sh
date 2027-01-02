@@ -44,17 +44,21 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, namespace: jdwillmsen-prd}
             exp_annotations:
-              summary: "The Minecraft FWB world volume will be full within 2 hours"
-              description: "At the rate of the last 30m the world claim is full within 2 hours. A full world volume stops the server and can corrupt the world. Find what is writing (a runaway log, a crash dump, a stuck backup copy) with \`du -xh /data | sort -h | tail\` in the server container, stop it, and raise the claim only if the data is legitimate. charts/minecraft-fwb/README.md, \"World volume filling fast\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-volume-filling-fast"
+              summary: "The FWB disk is filling fast and the server will stop"
+              description: "The world disk is full within 2 hours at this rate. Ask: planned work? Anybody playing? Pause the restart jobs, find what is writing (du in the runbook) and stop that writer, not FWB. Delete no world files; enlarge the disk only for real data. Switch them on again once the disk has room."
+              action: "Ask: planned work? Anybody playing? Pause the restart jobs, find what is writing (du in the runbook) and stop that writer, not FWB. Delete no world files; enlarge the disk only for real data. Switch them on again once the disk has room."
+              resolved_summary: "The FWB disk is no longer filling fast; it may still be nearly full"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-disk-is-filling-fast-and-the-server-will-stop"
       - eval_time: 40m
         alertname: JdwillmsenMinecraftWorldVolumeFillingFast
         exp_alerts:
           - exp_labels: {severity: critical, namespace: jdwillmsen-prd}
             exp_annotations:
-              summary: "The Minecraft FWB world volume will be full within 2 hours"
-              description: "At the rate of the last 30m the world claim is full within 2 hours. A full world volume stops the server and can corrupt the world. Find what is writing (a runaway log, a crash dump, a stuck backup copy) with \`du -xh /data | sort -h | tail\` in the server container, stop it, and raise the claim only if the data is legitimate. charts/minecraft-fwb/README.md, \"World volume filling fast\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-volume-filling-fast"
+              summary: "The FWB disk is filling fast and the server will stop"
+              description: "The world disk is full within 2 hours at this rate. Ask: planned work? Anybody playing? Pause the restart jobs, find what is writing (du in the runbook) and stop that writer, not FWB. Delete no world files; enlarge the disk only for real data. Switch them on again once the disk has room."
+              action: "Ask: planned work? Anybody playing? Pause the restart jobs, find what is writing (du in the runbook) and stop that writer, not FWB. Delete no world files; enlarge the disk only for real data. Switch them on again once the disk has room."
+              resolved_summary: "The FWB disk is no longer filling fast; it may still be nearly full"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-disk-is-filling-fast-and-the-server-will-stop"
   # A claim that fills and stays full keeps the page up, not a "resolved".
   - interval: 1m
     input_series:
@@ -66,9 +70,11 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, namespace: jdwillmsen-prd}
             exp_annotations:
-              summary: "The Minecraft FWB world volume will be full within 2 hours"
-              description: "At the rate of the last 30m the world claim is full within 2 hours. A full world volume stops the server and can corrupt the world. Find what is writing (a runaway log, a crash dump, a stuck backup copy) with \`du -xh /data | sort -h | tail\` in the server container, stop it, and raise the claim only if the data is legitimate. charts/minecraft-fwb/README.md, \"World volume filling fast\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-volume-filling-fast"
+              summary: "The FWB disk is filling fast and the server will stop"
+              description: "The world disk is full within 2 hours at this rate. Ask: planned work? Anybody playing? Pause the restart jobs, find what is writing (du in the runbook) and stop that writer, not FWB. Delete no world files; enlarge the disk only for real data. Switch them on again once the disk has room."
+              action: "Ask: planned work? Anybody playing? Pause the restart jobs, find what is writing (du in the runbook) and stop that writer, not FWB. Delete no world files; enlarge the disk only for real data. Switch them on again once the disk has room."
+              resolved_summary: "The FWB disk is no longer filling fast; it may still be nearly full"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-disk-is-filling-fast-and-the-server-will-stop"
   # A flat claim.
   - interval: 1m
     input_series:

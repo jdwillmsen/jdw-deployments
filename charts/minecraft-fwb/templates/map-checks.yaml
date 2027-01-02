@@ -400,15 +400,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: The Minecraft FWB map failed its browser checks
+            summary: "The FWB web map failed its browser checks"
             description: >-
-              The last run of the map's browser checks failed: a check did, or the
-              run was killed or did not finish by its deadline. The Job's log has
-              one line of JSON a check, with a verdict, a reason from the suite's
-              own list and what it measured; a run that was killed has no last
-              line saying how it ended. charts/minecraft-fwb/README.md, "Browser
-              checks".
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              The last automatic test of the web map failed or did not finish. The game is not
+              affected. Read the failed test job's log for which check failed.
+            action: "Read the failed test job's log for which check failed."
+            resolved_summary: "The FWB web map checks are no longer reported as failing"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-failed-its-browser-checks"
         - alert: JdwillmsenMinecraftMapChecksStale
           # The other way to have no failing checks: no checks. This is
           # the controller not having started a run, whatever became of the
@@ -428,14 +426,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: The Minecraft FWB map's browser checks have stopped running
+            summary: "The FWB web map checks have stopped running"
             description: >-
-              No run of the map's browser checks has been started for
-              {{ "{{ $value | humanizeDuration }}" }}, which is longer than the
-              schedule ever leaves. Nothing is watching the page meanwhile. Check
-              that the {{ include "map.checks.name" . }} CronJob is not suspended
-              and that its pods can be scheduled.
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              No automatic test of the web map has started for longer than its schedule allows. Check
+              the test job is not paused and can start.
+            action: "Check the test job is not paused and can start."
+            resolved_summary: "The FWB web map checks are no longer reported as stopped"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-checks-have-stopped-running"
         - alert: JdwillmsenMinecraftMapChecksNeverRan
           # A CronJob that has never started a run has no schedule time at
           # all, and the rule above has nothing to subtract.
@@ -447,12 +444,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: The Minecraft FWB map's browser checks have never run
+            summary: "The FWB web map checks have never run"
             description: >-
-              The checks are switched on and the
-              {{ include "map.checks.name" . }} CronJob has never started a run,
-              or kube-state-metrics is not reporting it.
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              The tests are switched on but none has ever started. Check the test job exists and can
+              start.
+            action: "Check the test job exists and can start."
+            resolved_summary: "The FWB web map checks are no longer reported as never run"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-checks-have-never-run"
         - alert: JdwillmsenMinecraftMapServiceExchangeRefused
           # Nothing that holds the secret ever presents a wrong one, and the
           # job presents it once a run. So any refusal is one of two things:
@@ -465,15 +463,14 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: The Minecraft FWB map refused an exchange for a service session
+            summary: "The FWB web map refused a test sign-in"
             description: >-
-              The map's internal port was asked for a service session and said no.
-              mcmap_service_exchanges_total by result says how: denied is a wrong
-              secret, limited is a wrong one past the few judged each minute,
-              malformed is a secret put in an address. The map logs each as "map
-              service session refused" with the caller's address. If the checks are failing too, the map and the job
-              are not reading the same Secret.
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              Something asked the map for a test sign-in with a wrong secret or a badly made request.
+              Read the map log for the caller. If the map checks also fail, their secret no longer
+              matches.
+            action: "Read the map log for the caller. If the map checks also fail, their secret no longer matches."
+            resolved_summary: "No refused FWB map test sign-in has been seen lately"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-refused-a-test-sign-in"
         - alert: JdwillmsenMinecraftMapServiceExchangeFromOutside
           # The job's exchange comes from a pod address and is counted as
           # private. loopback is a port-forward: a person or an agent
@@ -488,15 +485,14 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: A service session for the Minecraft FWB map was asked for from outside the cluster
+            summary: "A FWB map test sign-in was asked for from outside"
             description: >-
-              An exchange reached the map's internal port from {{ "{{ $labels.source }}" }}:
-              loopback is a kubectl port-forward, other is an address with no
-              business there. A run of the checks from a developer's or an agent's
-              machine looks like this, and is meant to: it is expected only when the
-              owner allowed that run. The map's log line for it carries the caller's
-              user agent, which names who said they were allowed.
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              The map's internal sign-in was reached from outside, whether or not it was let in.
+              Source: {{ "{{ $labels.source }}" }}. Check the owner allowed a manual test run. If not,
+              read the map log for the caller and tell the owner.
+            action: "Check the owner allowed a manual test run. If not, read the map log for the caller and tell the owner."
+            resolved_summary: "No outside FWB map test sign-in has been seen lately"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-fwb-map-test-sign-in-was-asked-for-from-outside"
         - alert: JdwillmsenMinecraftMapServiceExchangeRate
           # The schedule is the only caller inside the cluster there should
           # be. More sessions than it accounts for means something else has
@@ -513,12 +509,11 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: More service sessions for the Minecraft FWB map are being issued than its checks ask for
+            summary: "The FWB web map is issuing too many test sign-ins"
             description: >-
-              More than {{ .Values.map.checks.alert.maxExchangesPerHour }} service
-              sessions were issued in an hour, and the schedule asks for fewer. Each
-              is a "map service session issued" line in the map's log with the
-              caller's address. If the callers are not the checks' own pods, rotate
-              the Secret by raising map.checks.secret.generation.
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              More test sign-ins were given in an hour than the checks need. Read the map log for the
+              callers. If they are not the checks, have the secret rotated.
+            action: "Read the map log for the callers. If they are not the checks, have the secret rotated."
+            resolved_summary: "FWB map test sign-ins are no longer above the expected number"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-is-issuing-too-many-test-sign-ins"
 {{- end }}
