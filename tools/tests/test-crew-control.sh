@@ -17,8 +17,10 @@ render() {
     -f "$chart/values.yaml" -f "$chart/values-prd.yaml" -f "$chart/values-fwb-seed-unit.yaml" "$@"
 }
 
+export VALUES="$chart/values.yaml"
+
 check='
-import json, re, sys, yaml
+import json, os, re, sys, yaml
 
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 dep = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "crew-control")
@@ -27,7 +29,10 @@ env = {e["name"]: e["value"] for e in c["env"] if "value" in e}
 cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "crew-registry")
 assert "CREW_UNITS" not in env
 units = [u for u in yaml.safe_load(cm["data"]["registry.yaml"])["units"] if not u.get("stopped")]
-want = json.loads(sys.argv[2])
+# A retired unit with no pod has left the roster.
+gone = [u for u in yaml.safe_load(open(os.environ["VALUES"]))["crew"]["units"]
+        if u.get("retire") and u.get("replicas") == 0]
+want = [i for i in json.loads(sys.argv[2]) if i not in {u["id"] for u in gone}]
 assert [u["id"] for u in units] == want, [u["id"] for u in units]
 for u in units:
     assert u["url"] == "http://%s:8080" % u["id"], u
@@ -35,7 +40,7 @@ for u in units:
 if len(sys.argv) > 3:
     sys.exit(0)
 
-assert [u["name"] for u in units] == ["Agate", "Basalt", "Cobble", "Dusty", "Ember", "Flint", "Gravel", "Hazel", "Ingot", "Jasper", "Kettle", "Loam", "Marble", "Onyx", "Pebble", "Quartz", "Rusty", "Slate", "Tinder", "Umber", "Vein", "fwb-afk-bot-2", "Xeno", "Yarrow", "Zinc", "Amber"], units
+assert [u["name"] for u in units] == [n for n in ["Agate", "Basalt", "Cobble", "Dusty", "Ember", "Flint", "Gravel", "Hazel", "Ingot", "Jasper", "Kettle", "Loam", "Marble", "Onyx", "Pebble", "Quartz", "Rusty", "Slate", "Tinder", "Umber", "Vein", "fwb-afk-bot-2", "Xeno", "Yarrow", "Zinc", "Amber"] if n not in {u["name"] for u in gone}], units
 assert dep["spec"]["replicas"] == 1
 assert dep["spec"]["strategy"]["type"] == "Recreate"
 assert c["securityContext"]["readOnlyRootFilesystem"] is True

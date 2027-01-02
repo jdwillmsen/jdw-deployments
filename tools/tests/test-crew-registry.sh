@@ -52,7 +52,9 @@ stopped = set(sys.argv[3].split(",")) - {""}
 declared = {u["id"]: u for u in values["crew"]["units"]}
 units = {u["id"]: u for u in reg["units"]}
 assert len(units) == len(reg["units"])
-assert sorted(units) == sorted(declared), set(declared) ^ set(units)
+left = {uid for uid, d in declared.items()
+        if d.get("retire") and (uid in stopped or d.get("replicas") == 0)}
+assert sorted(units) == sorted(set(declared) - left), set(declared) ^ set(units)
 for uid, u in units.items():
     d = declared[uid]
     want = {"id": uid, "name": d["name"], "world": "crew-lab", "url": "http://%s:8080" % uid}
@@ -136,6 +138,21 @@ def load(path):
 assert base == kept == got, "retire changed something besides the registry"
 assert off == was and "retire" not in off["crew-02"], off["crew-02"]
 assert now == {**was, "crew-02": {**was["crew-02"], "retire": True}}, now["crew-02"]
+PY
+
+# Retired and with no pod, a unit has left: out of the file, its Deployment kept.
+render --set 'crew.units[1].retire=true' --set 'crew.units[1].replicas=0' > "$work/left.yaml"
+python3 - "$work/prd.yaml" "$work/left.yaml" <<'PY' || fail "a retired unit with no pod did not just leave the registry"
+import sys, yaml
+def load(path):
+    docs = {(d["kind"], d["metadata"]["name"]): d for d in yaml.safe_load_all(open(path)) if d}
+    reg = yaml.safe_load(docs.pop(("ConfigMap", "crew-registry"))["data"]["registry.yaml"])
+    return docs, {u["id"]: u for u in reg["units"]}
+(base, was), (got, now) = map(load, sys.argv[1:])
+assert now == {k: v for k, v in was.items() if k != "crew-02"}, sorted(set(was) ^ set(now))
+dep = ("Deployment", "crew-02")
+assert got[dep]["spec"].pop("replicas") == 0 and base[dep]["spec"].pop("replicas") == 1
+assert base == got, [k for k in base if base[k] != got.get(k)]
 PY
 
 # A unit that cannot drain safely is refused.
