@@ -180,8 +180,8 @@ change to it is reviewed as a change to fwb-seed rather than to the lab; the
 chart merges it with `crew.units` by id. Such a unit may also set
 `imageTag` (its own crew version) and `survival` (`kitChest` as `x,y,z`,
 `kitFood`, `kitReach`, `recoverDrops`), which become `KIT_CHEST`/`KIT_GEAR`/
-`KIT_FOOD`/`KIT_REACH`/`RECOVER_DROPS`. Do not set `survival` on a lab unit: it
-already gets the lab's kit chest. A lab unit that is not a warrior may set
+`KIT_FOOD`/`KIT_REACH`/`RECOVER_DROPS`. On a lab unit set only
+`survival.recoverDrops`: it already gets the lab's kit chest. A lab unit that is not a warrior may set
 `kitGear: true` for `KIT_GEAR` at that chest (only `crew-22` does).
 
 A working unit with `sharedChests: true` gets `CREW_SHARED_CHESTS`, and its
@@ -259,7 +259,11 @@ change it restarts the lab server (see Kit rollouts).
   in `values.yaml` must be a published release of it. A tag that does not exist
   leaves the pods in `ImagePullBackOff`.
 - Every lab unit that is not idle has a `HOME_POS` (`crew.homePos` and the
-  chart's `crew.homePos` helper), which `return_home` needs.
+  chart's `crew.homePos` helper), which `return_home` needs. The exception is a
+  unit with `learnedHome: true`, whose home is the bed in its saved memory, so
+  `return_home` fails on it.
+- `memory: true` sets `MEMORY_FILE` to `/data/<id>/memory.json`. Only `crew-17`
+  has it, with `learnedHome` and a `WORK_PLAN` whose first step is a bread goal.
 
 ## Kits
 

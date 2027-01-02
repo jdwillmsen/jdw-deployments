@@ -456,6 +456,25 @@ crew:
       role: chopper
       hard: true
       sharedVolume: true
+      # The one unit trying saved memory and standing goals.
+      memory: true
+      learnedHome: true
+      survival:
+        recoverDrops: true
+      # workPlan replaces the role's plan, so the chopper step for plot 17 is
+      # repeated here after the goal.
+      workPlan:
+        - template: withdraw
+          chest: {x: 335, "y": 64, z: -400}
+          items: {bread: 16}
+          hold: {item: bread, count: 16}
+        - template: gather_and_deposit
+          item: oak_log
+          qty: 8
+          area:
+            min: {x: 340, "y": 64, z: -392}
+            max: {x: 356, "y": 67, z: -379}
+          chest: {x: 335, "y": 64, z: -400}
     - id: crew-18
       name: Rusty
       role: warrior
