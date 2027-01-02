@@ -458,7 +458,6 @@ crew:
       sharedVolume: true
       # The one unit trying saved memory and standing goals.
       memory: true
-      learnedHome: true
       survival:
         recoverDrops: true
       # workPlan replaces the role's plan, so the chopper step for plot 17 is

@@ -261,9 +261,9 @@ change it restarts the lab server (see Kit rollouts).
 - Every lab unit that is not idle has a `HOME_POS` (`crew.homePos` and the
   chart's `crew.homePos` helper), which `return_home` needs. The exception is a
   unit with `learnedHome: true`, whose home is the bed in its saved memory, so
-  `return_home` fails on it.
+  `return_home` fails on it. No unit sets it.
 - `memory: true` sets `MEMORY_FILE` to `/data/<id>/memory.json`. Only `crew-17`
-  has it, with `learnedHome` and a `WORK_PLAN` whose first step is a bread goal.
+  has it, with a `WORK_PLAN` whose first step is a bread goal.
 
 ## Kits
 
