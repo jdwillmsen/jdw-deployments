@@ -25,13 +25,14 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: "The crew console is not saving its event history to the database"
+            summary: "The crew console cannot save its history, and a restart would lose it"
             description: >-
               Only the crew lab is affected: events have been held in memory for {{ .Values.crew.control.eventStoreAlert.for }} and are lost if the console restarts. Do
-              not restart the crew console; ask an agent to check the database.
-            action: "Do not restart the crew console; ask an agent to check the database."
+              not restart the crew console, or the held history is lost; ask an agent to check the
+              database.
+            action: "Do not restart the crew console, or the held history is lost; ask an agent to check the database."
             resolved_summary: "The crew console is saving its event history again"
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-saving-its-event-history-to-the-database"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-cannot-save-its-history-and-a-restart-would-lose-it"
         - alert: JdwillmsenCrewControlEventsLost
           expr: increase(crew_event_store_lost_events_total{namespace="{{ .Release.Namespace }}"}[1h]) > 0
           labels:
@@ -42,8 +43,9 @@ spec:
             summary: "Part of the crew event history is gone for good"
             description: >-
               Only the crew lab is affected: events were dropped in the last hour and cannot be
-              recovered. Nothing tonight; open the runbook in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              recovered. In the morning, read the crew console log for the refused or dropped
+              events.
+            action: "In the morning, read the crew console log for the refused or dropped events."
             resolved_summary: "No crew events have been lost in the last hour"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#part-of-the-crew-event-history-is-gone-for-good"
 {{- end }}

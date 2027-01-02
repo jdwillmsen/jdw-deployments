@@ -24,9 +24,9 @@ spec:
             summary: "The crew console is not clearing out its old records"
             description: >-
               Only the crew lab database is affected: the {{ "{{ $labels.table }}" }} cleanup has
-              kept failing for {{ .Values.crew.control.pruneAlert.for }}. Nothing tonight; open the
-              runbook in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              kept failing for {{ .Values.crew.control.pruneAlert.for }}. In the morning, read the
+              crew console log to see which cleanup failed.
+            action: "In the morning, read the crew console log to see which cleanup failed."
             resolved_summary: "The crew console is clearing out old records again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-clearing-out-its-old-records"
 {{- end }}

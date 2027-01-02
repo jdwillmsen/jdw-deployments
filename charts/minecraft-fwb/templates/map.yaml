@@ -355,8 +355,9 @@ spec:
           annotations:
             summary: "The FWB web map has stopped updating"
             description: >-
-              Players are not affected; the map has not finished redrawing for more than {{ .Values.map.alert.staleAfter }}. Nothing tonight; open the runbook in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              Players are not affected; the map has not finished redrawing for more than {{ .Values.map.alert.staleAfter }}. Nothing tonight; in the morning read the map log to
+              see why drawing is not finishing.
+            action: "Nothing tonight; in the morning read the map log to see why drawing is not finishing."
             resolved_summary: "The FWB web map is updating again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-stopped-updating"
         # Usually the download address now serves a newer build. The map log
@@ -376,8 +377,8 @@ spec:
             summary: "The FWB web map cannot install its drawing program"
             description: >-
               Players are not affected; the map is using an older drawing program or drawing
-              nothing. Nothing tonight; open the runbook in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              nothing. Nothing tonight; in the morning read the map log for why the install failed.
+            action: "Nothing tonight; in the morning read the map log for why the install failed."
             resolved_summary: "The FWB web map has its drawing program again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-cannot-install-its-drawing-program"
         - alert: JdwillmsenMinecraftMapNeverRendered
@@ -392,13 +393,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: "The FWB web map has not drawn the world"
+            summary: "The FWB web map has not drawn anything since it started"
             description: >-
-              Players are not affected; no drawing has succeeded for {{ .Values.map.alert.staleAfter }} since the map started, or the map cannot be read. Nothing tonight; open the runbook
-              in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              Players are not affected; no drawing has succeeded for {{ .Values.map.alert.staleAfter }} since the map started, or the map cannot be read. Nothing tonight; in the morning
+              check that the map is running and read its log.
+            action: "Nothing tonight; in the morning check that the map is running and read its log."
             resolved_summary: "The FWB web map has drawn the world"
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-drawn-the-world"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-drawn-anything-since-it-started"
         # "A previous save has not been completed" is not a resume: the
         # server says it while a hold is still in force. The resume line is
         # "Changes to the world are resumed". The bridge clears the debt on
@@ -448,13 +449,14 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: "The FWB web map has not saved its daily snapshot"
+            summary: "The FWB web map is not keeping daily history, and missed days are lost"
             description: >-
               Only map history is affected: no day has been kept for more than 26 hours, and a
-              missed day cannot be kept later. Open the runbook in the morning and read the map log.
-            action: "Open the runbook in the morning and read the map log."
+              missed day cannot be kept later. In the morning, read the map log for "map history not
+              kept" and check the history storage has room.
+            action: "In the morning, read the map log for \"map history not kept\" and check the history storage has room."
             resolved_summary: "The FWB web map is saving daily snapshots again"
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-saved-its-daily-snapshot"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-is-not-keeping-daily-history-and-missed-days-are-lost"
         - alert: JdwillmsenMinecraftMapHistoryCaptureFailing
           # The map offers the day again every cycle until it is kept, so a
           # failure that lasts shows as the count still rising. This is the
@@ -469,8 +471,9 @@ spec:
             summary: "The FWB web map tried to save its daily snapshot and failed"
             description: >-
               Only map history is affected: a save failed in the last hour and the map keeps
-              retrying. Nothing yet; if it is still failing in the morning, open the runbook.
-            action: "Nothing yet; if it is still failing in the morning, open the runbook."
+              retrying. Nothing yet; if it still fails in the morning, read the map log for "map
+              history not kept".
+            action: "Nothing yet; if it still fails in the morning, read the map log for \"map history not kept\"."
             resolved_summary: "The FWB web map has had no failed snapshot saves for an hour"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-tried-to-save-its-daily-snapshot-and-failed"
         # History is never thinned, so its claim only fills. The namespace's

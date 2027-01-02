@@ -112,8 +112,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Nobody is measuring how fast FWB is running"
-              description: "The game may be fine, but there has been no fresh speed reading for 15 minutes, so slowness would not alert. Nothing yet; if it lasts until morning, open the runbook."
-              action: "Nothing yet; if it lasts until morning, open the runbook."
+              description: "The game may be fine, but there has been no fresh speed reading for 15 minutes, so slowness would not alert. Nothing yet; if it lasts until morning, check the helper bot and console link logs."
+              action: "Nothing yet; if it lasts until morning, check the helper bot and console link logs."
               resolved_summary: "The speed of FWB is being measured again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#nobody-is-measuring-how-fast-fwb-is-running"
 
@@ -147,8 +147,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Nobody is measuring how fast FWB is running"
-              description: "The game may be fine, but there has been no fresh speed reading for 15 minutes, so slowness would not alert. Nothing yet; if it lasts until morning, open the runbook."
-              action: "Nothing yet; if it lasts until morning, open the runbook."
+              description: "The game may be fine, but there has been no fresh speed reading for 15 minutes, so slowness would not alert. Nothing yet; if it lasts until morning, check the helper bot and console link logs."
+              action: "Nothing yet; if it lasts until morning, check the helper bot and console link logs."
               resolved_summary: "The speed of FWB is being measured again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#nobody-is-measuring-how-fast-fwb-is-running"
 

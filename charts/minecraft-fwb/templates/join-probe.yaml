@@ -182,9 +182,9 @@ spec:
             summary: "Players cannot join FWB"
             description: >-
               Players are likely locked out: the join check has failed more often than it worked
-              over the last {{ .Values.joinProbe.alert.for }}. Try to join FWB yourself, then open
-              the runbook.
-            action: "Try to join FWB yourself, then open the runbook."
+              over the last {{ .Values.joinProbe.alert.for }}. Check that no planned work is
+              running, then try to join FWB and open the runbook, deleting and restarting nothing.
+            action: "Check that no planned work is running, then try to join FWB and open the runbook, deleting and restarting nothing."
             resolved_summary: "Players can join FWB again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-join-fwb"
         # A probe loop that stops leaves its last verdict on the gauge, so a
@@ -207,9 +207,9 @@ spec:
             summary: "The FWB join check is stuck and still says all is well"
             description: >-
               Players may be fine, but no check has succeeded for over 3 minutes while it still
-              reads joinable, so a real outage would not alert. Try to join FWB, then open the
-              runbook.
-            action: "Try to join FWB, then open the runbook."
+              reads joinable, so a real outage would not alert. Try to join FWB; if you get in, ask
+              an agent to restart the join checker only, never the game server.
+            action: "Try to join FWB; if you get in, ask an agent to restart the join checker only, never the game server."
             resolved_summary: "The FWB join check is working again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-is-stuck-and-still-says-all-is-well"
         # `== 0` never matches a series that has stopped being produced, and a
@@ -235,13 +235,13 @@ spec:
             namespace: {{ .Release.Namespace }}
             tenant: jdwillmsen
           annotations:
-            summary: "The FWB helper bot has not managed to rejoin the game"
+            summary: "The FWB login test has not succeeded for hours"
             description: >-
               It has not got back into the game for over 15 hours, which can mean a real account
               cannot join. Try to join FWB yourself; if you get in, this can wait until morning.
             action: "Try to join FWB yourself; if you get in, this can wait until morning."
             resolved_summary: "The FWB helper bot is back in the game"
-            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-helper-bot-has-not-managed-to-rejoin-the-game"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-login-test-has-not-succeeded-for-hours"
 {{- end }}
         - alert: JdwillmsenMinecraftJoinProbeMissing
           expr: absent(mc_joinprobe_joinable{namespace="{{ .Release.Namespace }}"})
@@ -254,8 +254,8 @@ spec:
             summary: "The FWB join check has stopped reporting"
             description: >-
               Players may be fine, but for 15 minutes nothing has been checking whether they can
-              join. Try to join FWB, then open the runbook.
-            action: "Try to join FWB, then open the runbook."
+              join. Try to join FWB, then check that the join checker is running.
+            action: "Try to join FWB, then check that the join checker is running."
             resolved_summary: "The FWB join check is reporting again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-has-stopped-reporting"
 {{- end }}

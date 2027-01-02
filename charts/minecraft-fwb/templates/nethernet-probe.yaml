@@ -61,9 +61,10 @@ spec:
           annotations:
             summary: "Players cannot connect to FWB"
             description: >-
-              No one can reach FWB: the port players connect to has not answered for 5 minutes. Open
-              the runbook and check the server, without deleting or restarting anything.
-            action: "Open the runbook and check the server, without deleting or restarting anything."
+              No one can reach FWB: the port players connect to has not answered for 5 minutes.
+              Check that no planned work is running, then open the runbook and look at the server
+              without deleting or restarting anything.
+            action: "Check that no planned work is running, then open the runbook and look at the server without deleting or restarting anything."
             resolved_summary: "Players can connect to FWB again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-connect-to-fwb"
         # The probe failing to run at all is its own failure, and a silent one:

@@ -1085,8 +1085,8 @@ tests:
               dimension: overworld
             exp_annotations:
               summary: "The FWB web map has stopped updating"
-              description: "Players are not affected; the map has not finished redrawing for more than 2h. Nothing tonight; open the runbook in the morning."
-              action: "Nothing tonight; open the runbook in the morning."
+              description: "Players are not affected; the map has not finished redrawing for more than 2h. Nothing tonight; in the morning read the map log to see why drawing is not finishing."
+              action: "Nothing tonight; in the morning read the map log to see why drawing is not finishing."
               resolved_summary: "The FWB web map is updating again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-stopped-updating"
 
@@ -1126,8 +1126,8 @@ tests:
               tenant: jdwillmsen
             exp_annotations:
               summary: "The FWB web map cannot install its drawing program"
-              description: "Players are not affected; the map is using an older drawing program or drawing nothing. Nothing tonight; open the runbook in the morning."
-              action: "Nothing tonight; open the runbook in the morning."
+              description: "Players are not affected; the map is using an older drawing program or drawing nothing. Nothing tonight; in the morning read the map log for why the install failed."
+              action: "Nothing tonight; in the morning read the map log for why the install failed."
               resolved_summary: "The FWB web map has its drawing program again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-cannot-install-its-drawing-program"
 
@@ -1150,11 +1150,11 @@ tests:
               namespace: jdwillmsen-prd
               dimension: overworld
             exp_annotations:
-              summary: "The FWB web map has not drawn the world"
-              description: "Players are not affected; no drawing has succeeded for 2h since the map started, or the map cannot be read. Nothing tonight; open the runbook in the morning."
-              action: "Nothing tonight; open the runbook in the morning."
+              summary: "The FWB web map has not drawn anything since it started"
+              description: "Players are not affected; no drawing has succeeded for 2h since the map started, or the map cannot be read. Nothing tonight; in the morning check that the map is running and read its log."
+              action: "Nothing tonight; in the morning check that the map is running and read its log."
               resolved_summary: "The FWB web map has drawn the world"
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-drawn-the-world"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-drawn-anything-since-it-started"
 
   # A snapshot in progress: owed for a few minutes, then paid. Normal.
   - interval: 1m
@@ -1223,11 +1223,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The FWB web map has not saved its daily snapshot"
-              description: "Only map history is affected: no day has been kept for more than 26 hours, and a missed day cannot be kept later. Open the runbook in the morning and read the map log."
-              action: "Open the runbook in the morning and read the map log."
+              summary: "The FWB web map is not keeping daily history, and missed days are lost"
+              description: "Only map history is affected: no day has been kept for more than 26 hours, and a missed day cannot be kept later. In the morning, read the map log for \"map history not kept\" and check the history storage has room."
+              action: "In the morning, read the map log for \"map history not kept\" and check the history storage has room."
               resolved_summary: "The FWB web map is saving daily snapshots again"
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-not-saved-its-daily-snapshot"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-is-not-keeping-daily-history-and-missed-days-are-lost"
 
   # The history claim. Barely used and barely growing, as it is today: none
   # of the three has anything to say, however long it stays so.
@@ -1369,8 +1369,8 @@ tests:
               result: failed
             exp_annotations:
               summary: "The FWB web map tried to save its daily snapshot and failed"
-              description: "Only map history is affected: a save failed in the last hour and the map keeps retrying. Nothing yet; if it is still failing in the morning, open the runbook."
-              action: "Nothing yet; if it is still failing in the morning, open the runbook."
+              description: "Only map history is affected: a save failed in the last hour and the map keeps retrying. Nothing yet; if it still fails in the morning, read the map log for \"map history not kept\"."
+              action: "Nothing yet; if it still fails in the morning, read the map log for \"map history not kept\"."
               resolved_summary: "The FWB web map has had no failed snapshot saves for an hour"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-tried-to-save-its-daily-snapshot-and-failed"
       - eval_time: 3h

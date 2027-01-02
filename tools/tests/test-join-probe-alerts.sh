@@ -80,8 +80,8 @@ tests:
               tenant: jdwillmsen
             exp_annotations:
               summary: "The FWB join check is stuck and still says all is well"
-              description: "Players may be fine, but no check has succeeded for over 3 minutes while it still reads joinable, so a real outage would not alert. Try to join FWB, then open the runbook."
-              action: "Try to join FWB, then open the runbook."
+              description: "Players may be fine, but no check has succeeded for over 3 minutes while it still reads joinable, so a real outage would not alert. Try to join FWB; if you get in, ask an agent to restart the join checker only, never the game server."
+              action: "Try to join FWB; if you get in, ask an agent to restart the join checker only, never the game server."
               resolved_summary: "The FWB join check is working again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-is-stuck-and-still-says-all-is-well"
       - eval_time: 60m
@@ -107,8 +107,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "Players cannot join FWB"
-              description: "Players are likely locked out: the join check has failed more often than it worked over the last 10m. Try to join FWB yourself, then open the runbook."
-              action: "Try to join FWB yourself, then open the runbook."
+              description: "Players are likely locked out: the join check has failed more often than it worked over the last 10m. Check that no planned work is running, then try to join FWB and open the runbook, deleting and restarting nothing."
+              action: "Check that no planned work is running, then try to join FWB and open the runbook, deleting and restarting nothing."
               resolved_summary: "Players can join FWB again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-join-fwb"
       - eval_time: 30m
@@ -185,8 +185,8 @@ tests:
               pod: old
             exp_annotations:
               summary: "The FWB join check is stuck and still says all is well"
-              description: "Players may be fine, but no check has succeeded for over 3 minutes while it still reads joinable, so a real outage would not alert. Try to join FWB, then open the runbook."
-              action: "Try to join FWB, then open the runbook."
+              description: "Players may be fine, but no check has succeeded for over 3 minutes while it still reads joinable, so a real outage would not alert. Try to join FWB; if you get in, ask an agent to restart the join checker only, never the game server."
+              action: "Try to join FWB; if you get in, ask an agent to restart the join checker only, never the game server."
               resolved_summary: "The FWB join check is working again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-is-stuck-and-still-says-all-is-well"
       - eval_time: 32m
@@ -215,8 +215,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The FWB join check has stopped reporting"
-              description: "Players may be fine, but for 15 minutes nothing has been checking whether they can join. Try to join FWB, then open the runbook."
-              action: "Try to join FWB, then open the runbook."
+              description: "Players may be fine, but for 15 minutes nothing has been checking whether they can join. Try to join FWB, then check that the join checker is running."
+              action: "Try to join FWB, then check that the join checker is running."
               resolved_summary: "The FWB join check is reporting again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-has-stopped-reporting"
 EOT

@@ -26,8 +26,10 @@ spec:
           annotations:
             summary: "The crew lab server is close to running out of memory"
             description: >-
-              Only the crew lab is affected: the server has used more than {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}% of its memory limit for {{ .Values.serverMemoryAlert.for }}. Nothing tonight; open the runbook in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              Only the crew lab is affected: the server has used more than {{ mulf .Values.serverMemoryAlert.fraction 100 | int }}% of its memory limit for {{ .Values.serverMemoryAlert.for }}. Nothing yet; if memory keeps climbing, ask an agent
+              about turning the daily restart back on, after asking whether planned work is running
+              and anybody is playing.
+            action: "Nothing yet; if memory keeps climbing, ask an agent about turning the daily restart back on, after asking whether planned work is running and anybody is playing."
             resolved_summary: "The crew lab server has memory to spare again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-lab-server-is-close-to-running-out-of-memory"
         - alert: JdwillmsenCrewLabServerRestarted
@@ -43,8 +45,9 @@ spec:
           annotations:
             summary: "The crew lab server restarted or ran out of memory"
             description: >-
-              Only the crew lab is affected, and it happened in the last {{ .Values.serverMemoryAlert.restartWindow }}. Open the runbook and read why it stopped.
-            action: "Open the runbook and read why it stopped."
+              Only the crew lab is affected, and it happened in the last {{ .Values.serverMemoryAlert.restartWindow }}. Open the runbook and read why the lab
+              server last stopped.
+            action: "Open the runbook and read why the lab server last stopped."
             resolved_summary: "The crew lab server has not restarted again recently"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-lab-server-restarted-or-ran-out-of-memory"
 {{- end }}

@@ -52,11 +52,11 @@ tests:
               namespace: jdwillmsen-prd
               tenant: jdwillmsen
             exp_annotations:
-              summary: "The crew console is not saving its event history to the database"
-              description: "Only the crew lab is affected: events have been held in memory for 10m and are lost if the console restarts. Do not restart the crew console; ask an agent to check the database."
-              action: "Do not restart the crew console; ask an agent to check the database."
+              summary: "The crew console cannot save its history, and a restart would lose it"
+              description: "Only the crew lab is affected: events have been held in memory for 10m and are lost if the console restarts. Do not restart the crew console, or the held history is lost; ask an agent to check the database."
+              action: "Do not restart the crew console, or the held history is lost; ask an agent to check the database."
               resolved_summary: "The crew console is saving its event history again"
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-saving-its-event-history-to-the-database"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-cannot-save-its-history-and-a-restart-would-lose-it"
   # A restart with every unit idle: nothing has been written yet, nothing held.
   - interval: 1m
     input_series:
@@ -96,8 +96,8 @@ tests:
               tenant: jdwillmsen
             exp_annotations:
               summary: "Part of the crew event history is gone for good"
-              description: "Only the crew lab is affected: events were dropped in the last hour and cannot be recovered. Nothing tonight; open the runbook in the morning."
-              action: "Nothing tonight; open the runbook in the morning."
+              description: "Only the crew lab is affected: events were dropped in the last hour and cannot be recovered. In the morning, read the crew console log for the refused or dropped events."
+              action: "In the morning, read the crew console log for the refused or dropped events."
               resolved_summary: "No crew events have been lost in the last hour"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#part-of-the-crew-event-history-is-gone-for-good"
       - eval_time: 90m
