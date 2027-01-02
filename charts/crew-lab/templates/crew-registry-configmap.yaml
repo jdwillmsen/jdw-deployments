@@ -21,7 +21,8 @@ since a crew-control that does not know it refuses the whole file. */}}
 {{- with .role }}{{ $_ := set $u "role" . }}{{ end }}
 {{- with .squad }}{{ $_ := set $u "squad" . }}{{ end }}
 {{- with .squadRole }}{{ $_ := set $u "squad_role" . }}{{ end }}
-{{- if eq (int (ternary .replicas $crew.replicas (hasKey . "replicas"))) 0 }}{{ $_ := set $u "stopped" true }}{{ end }}
+{{- $stopped := eq (int (ternary .replicas $crew.replicas (hasKey . "replicas"))) 0 }}
+{{- if $stopped }}{{ $_ := set $u "stopped" true }}{{ end }}
 {{- /* retire drains the unit on its own. Only a lab unit that works can drain:
 idle mode has no drain, and a unit on another server would be sent to the lab's
 chest coordinates in its own world. */}}
@@ -33,7 +34,10 @@ chest coordinates in its own world. */}}
 {{- $_ := set $u "retire" true }}
 {{- end }}
 {{- end }}
-{{- $units = append $units $u }}
+{{- /* A retired unit with no pod has left for good, so it leaves the file. It
+stays in crew.units, which keeps the unit-kit pack and its revision as they
+are. */}}
+{{- if not (and $u.retire $stopped) }}{{ $units = append $units $u }}{{ end }}
 {{- end }}
 # The units and the world they play in. crew-control re-reads the file and
 # refuses all of it on an unknown key or any other fault, keeping the last good

@@ -576,6 +576,8 @@ takes effect about a minute or two after the sync, with no restart.
   drains it once, and after it parks closes its camera and alerts and vacates
   its plot ("Draining a unit" in the crew-control README). The chart refuses it
   on an idle unit or one on another server.
+- Once it has parked, adding `replicas: 0` beside `retire` leaves it out of the
+  file, and taking both off declares it again (within 24 h, as below).
 - A unit taken out of the file fails its unfinished work.
 - A unit taken out of the file is retired after about 60 s. Declaring the same id and name again within 24 h undoes it; after that, or under another name, the unit is left out and `registry_invalid` says so. Give a replacement a new id and name. A rollback more than 24 h later does not bring a dropped unit back.
 - `CREW_UNITS` is no longer rendered, so the file is the only roster: if it is
