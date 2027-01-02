@@ -1,0 +1,38 @@
+{{- if .Values.joinProbe.enabled }}
+# One message for "nobody can get in", whichever of three checks notices.
+#
+# They see different failures and rarely start or end together, so each alone
+# would be a second or a false message: on 2027-01-01 the connection check ended
+# six minutes before the join check did. This one starts with the first and ends
+# with the last. It reads what they already fire, so each keeps its own waiting
+# time and this one must not add another; alert routing hides the three only
+# while this fires.
+#
+# ServerUnreachable is defined in the platform repository. `max` drops the
+# signals' own labels, or the alert would end and start again whenever a
+# different signal carries it.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "joinProbe.name" . }}-joint
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: minecraft-fwb-players-cannot-join
+      rules:
+        - alert: JdwillmsenMinecraftPlayersCannotJoin
+          expr: |
+            max(ALERTS{alertstate="firing", alertname=~"JdwillmsenMinecraft(Unjoinable|Unreachable|ServerUnreachable)"}) == 1
+          labels:
+            severity: critical
+            namespace: {{ .Release.Namespace }}
+          annotations:
+            summary: "Players cannot join FWB"
+            description: >-
+              Players are likely locked out: at least one of the three FWB checks says so. Check that
+              no planned work is running, then try to join FWB and open the runbook, deleting and
+              restarting nothing.
+            action: "Check that no planned work is running, then try to join FWB and open the runbook, deleting and restarting nothing."
+            resolved_summary: "All FWB join alerts have ended; try joining to be sure"
+            runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-join-fwb"
+{{- end }}
