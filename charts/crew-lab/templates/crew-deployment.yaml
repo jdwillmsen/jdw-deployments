@@ -135,6 +135,12 @@ spec:
             {{- end }}
             {{- end }}
             {{- $idle := hasKey $unit "idle" }}
+            {{- if and $unit.protect (not $unit.sharedChests) }}
+            {{- fail (printf "unit %s: protect needs sharedChests, or crew refuses to start" $unit.id) }}
+            {{- end }}
+            {{- if and $unit.sharedChests $idle }}
+            {{- fail (printf "unit %s: an idle unit takes no sharedChests; it works no chest" $unit.id) }}
+            {{- end }}
             {{- if $idle }}
             {{- range list "role" "squad" "workPlan" "survival" "server" "kitGear" }}
             {{- if hasKey $unit . }}
@@ -278,6 +284,15 @@ spec:
                 secretKeyRef:
                   name: {{ $.Values.crew.control.workTokenSecretName }}
                   key: token
+            {{- if $unit.sharedChests }}
+            # Takes turns at a chest and leaves what other units protect there.
+            - name: CREW_SHARED_CHESTS
+              value: "true"
+            {{- with $unit.protect }}
+            - name: CREW_PROTECT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
             {{- if $.Values.crew.control.unitTokens.units }}
             {{- if not $.Values.crew.control.unitTokens.controller }}{{ fail "crew.control.unitTokens.units needs .controller: crew-control would refuse the units' tokens" }}{{ end }}
             # This unit's entry alone. Optional, so a unit not yet given one
