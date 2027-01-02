@@ -1079,7 +1079,7 @@ bot:
   crew:
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
-      tag: "1.126.3"
+      tag: "1.131.3"
       pullPolicy: IfNotPresent
     # Below bot.resources.limits.memory, with room for what Go does not count
     # (the binary, stacks, and memory not yet given back). Move the two
@@ -1187,7 +1187,7 @@ bot2:
   crew:
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew
-      tag: "1.126.3"
+      tag: "1.131.3"
       pullPolicy: IfNotPresent
     # Below resources.limits.memory, with room for what Go does not count.
     # Move the two together.
