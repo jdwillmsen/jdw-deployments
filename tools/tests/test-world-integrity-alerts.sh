@@ -100,10 +100,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB logged world database corruption"
+              summary: "FWB says its world files are damaged"
               value: "3"
-              description: "3 corruption line(s) from the server in the last 5m. The repair the server runs next drops whatever it cannot find, so a clean start afterwards is not a healthy world. Stop the backup before it rotates the last good archive away, then measure the loss with the map's chunk count. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The server logged damaged world data. Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              resolved_summary: "The damage report has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-says-its-world-files-are-damaged"
 EOF
 ( cd "$work" && promtool test rules tests-loki.yaml ) || fail "the Loki corruption annotation test did not pass"
 
@@ -197,10 +199,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB has lost 6460 world chunks"
+              summary: "Part of the FWB world has disappeared"
               value: "6460"
-              description: "The map's census found 6460 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "World parts gone: 6460. Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              action: "Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              resolved_summary: "Missing world parts are no longer reported; that is not proof they are back"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#part-of-the-fwb-world-has-disappeared"
 
   # THE REGRESSION CASE FOR THE WINDOW.
   #
@@ -228,10 +232,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB has lost 6460 world chunks"
+              summary: "Part of the FWB world has disappeared"
               value: "6460"
-              description: "The map's census found 6460 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "World parts gone: 6460. Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              action: "Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              resolved_summary: "Missing world parts are no longer reported; that is not proof they are back"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#part-of-the-fwb-world-has-disappeared"
       # Past the window. Nothing has measured the world for half an hour, which
       # is JdwillmsenMinecraftWorldNotCensused's to say, not this rule's.
       - eval_time: 47m
@@ -262,10 +268,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB has lost 4753 world chunks"
+              summary: "Part of the FWB world has disappeared"
               value: "4753"
-              description: "The map's census found 4753 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "World parts gone: 4753. Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              action: "Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              resolved_summary: "Missing world parts are no longer reported; that is not proof they are back"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#part-of-the-fwb-world-has-disappeared"
       # The count is back to where it was, so the count rule is right to let go;
       # the loss rule is the one that has to hold on.
       - eval_time: 55m
@@ -323,10 +331,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB holds fewer world chunks than it recently did"
+              summary: "The FWB world has become smaller"
               value: "4753"
-              description: "The world holds 4753 fewer chunks than its own maximum over the last 24h. A played-in Bedrock world only gains chunks. This fires instead of the lost-chunk alert when the map has no ledger to compare against -- a fresh map volume, or one that was restored -- so the count is the only evidence. It also fires after a deliberate restore to an older backup, which is a real statement about the world and clears once the baseline window rolls past it. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "World parts fewer than before: 4753. Ask: planned work? Anybody playing? After a planned restore, wait. Otherwise do not restart FWB, pause the nightly backup and the restart jobs, and follow the runbook. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? After a planned restore, wait. Otherwise do not restart FWB, pause the nightly backup and the restart jobs, and follow the runbook. Switch them on again once the world is restored or found whole."
+              resolved_summary: "FWB is no longer reported smaller than before; that alone does not prove it is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-world-has-become-smaller"
       # Nothing is missing against the ledger, so the other rule is right to
       # stay quiet. The two are not redundant; they answer different questions.
       - eval_time: 70m
@@ -360,10 +370,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB holds fewer world chunks than it recently did"
+              summary: "The FWB world has become smaller"
               value: "4753"
-              description: "The world holds 4753 fewer chunks than its own maximum over the last 24h. A played-in Bedrock world only gains chunks. This fires instead of the lost-chunk alert when the map has no ledger to compare against -- a fresh map volume, or one that was restored -- so the count is the only evidence. It also fires after a deliberate restore to an older backup, which is a real statement about the world and clears once the baseline window rolls past it. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "World parts fewer than before: 4753. Ask: planned work? Anybody playing? After a planned restore, wait. Otherwise do not restart FWB, pause the nightly backup and the restart jobs, and follow the runbook. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? After a planned restore, wait. Otherwise do not restart FWB, pause the nightly backup and the restart jobs, and follow the runbook. Switch them on again once the world is restored or found whole."
+              resolved_summary: "FWB is no longer reported smaller than before; that alone does not prove it is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-world-has-become-smaller"
 
   # The server's own report, and the reason its window is six hours. The
   # run-time form of this line shuts the server down; the bridge is a sidecar
@@ -387,10 +399,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB reported its world database corrupt"
+              summary: "FWB says its world files are damaged"
               value: "1"
-              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The server logged damaged world data. Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              resolved_summary: "The damage report has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-says-its-world-files-are-damaged"
       # Two hours later the pod that saw the line is long gone and its
       # replacement is reporting zero. Still paging.
       - eval_time: 120m
@@ -400,10 +414,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB reported its world database corrupt"
+              summary: "FWB says its world files are damaged"
               value: "1"
-              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The server logged damaged world data. Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              resolved_summary: "The damage report has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-says-its-world-files-are-damaged"
       # Past the window, with a bridge that has reported clean the whole time.
       # Pinned so that widening the window stays a deliberate edit.
       - eval_time: 376m
@@ -444,10 +460,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB reported its world database corrupt"
+              summary: "FWB says its world files are damaged"
               value: "1"
-              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The server logged damaged world data. Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              resolved_summary: "The damage report has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-says-its-world-files-are-damaged"
       - eval_time: 15m
         alertname: JdwillmsenMinecraftWorldCorruptionReported
         exp_alerts:
@@ -455,10 +473,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB reported its world database corrupt"
+              summary: "FWB says its world files are damaged"
               value: "3"
-              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The server logged damaged world data. Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              resolved_summary: "The damage report has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-says-its-world-files-are-damaged"
       - eval_time: 50m
         alertname: JdwillmsenMinecraftWorldCorruptionReported
         exp_alerts:
@@ -466,10 +486,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB reported its world database corrupt"
+              summary: "FWB says its world files are damaged"
               value: "3"
-              description: "The server logged either \"status NOT OK(Corruption: N missing files)\" at world open or \"Level corruption detected\" at run time within the last 6h. The repair it runs afterwards drops the records it cannot find, so the server coming back up is not the world being intact. Check the map's chunk count for how much went, and stop the backup before it rotates the last good archive away. Restore procedure: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The server logged damaged world data. Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              action: "Ask: planned work? Anybody playing? Do not restart or delete FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then measure the loss. Switch them on again once the world is restored or found whole."
+              resolved_summary: "The damage report has aged out; that does not show the world is whole"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-says-its-world-files-are-damaged"
 
   # The measurement stopping entirely. Every other rule here is a comparison,
   # and a comparison never matches a series nobody is producing, so without
@@ -490,9 +512,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB world chunks are not being counted"
-              description: "No chunk census has succeeded for more than 2h, or the metric is gone entirely, so the chunk-loss alerts cannot fire whatever the world is doing. The census runs inside the map pod after each snapshot, so this usually means the map or the console bridge is down rather than the world. mcmap_world_census_failures_total and the map pod's log say which."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              summary: "FWB world damage checks have stopped"
+              description: "The world is not being counted, so lost world parts would not alert. Damaged world files can cause this. Check the server log for damage first, then the map and console bridge logs. Do not restart the game server."
+              action: "Check the server log for damage first, then the map and console bridge logs. Do not restart the game server."
+              resolved_summary: "FWB world damage checks are no longer reported as stopped; check that a new count arrived"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-world-damage-checks-have-stopped"
 
   # A map pod restart. The new pod exports zero until its first count, which
   # can be a quarter of an hour away when it starts inside a quiet window. The
@@ -539,9 +563,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB world chunks are not being counted"
-              description: "No chunk census has succeeded for more than 2h, or the metric is gone entirely, so the chunk-loss alerts cannot fire whatever the world is doing. The census runs inside the map pod after each snapshot, so this usually means the map or the console bridge is down rather than the world. mcmap_world_census_failures_total and the map pod's log say which."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              summary: "FWB world damage checks have stopped"
+              description: "The world is not being counted, so lost world parts would not alert. Damaged world files can cause this. Check the server log for damage first, then the map and console bridge logs. Do not restart the game server."
+              action: "Check the server log for damage first, then the map and console bridge logs. Do not restart the game server."
+              resolved_summary: "FWB world damage checks are no longer reported as stopped; check that a new count arrived"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-world-damage-checks-have-stopped"
 EOF
 
 ( cd "$work" && promtool test rules tests-chunks.yaml ) || fail "chunk, corruption and census alert tests did not pass"
@@ -601,10 +627,12 @@ tests:
               severity: critical
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "Minecraft FWB has lost 6460 world chunks"
+              summary: "Part of the FWB world has disappeared"
               value: "6460"
-              description: "The map's census found 6460 chunks that this world has held before. A Bedrock world never deletes a chunk in normal play, so treat this as data loss until proven otherwise, and do not let tonight's backup rotate away the last good archive. This does not clear when the server generates the ground again -- it comes back empty -- only when an operator accepts the world as it is. The dimension split and the block coordinates are on the world integrity dashboard and in the map pod's log. Restore procedure: charts/minecraft-fwb/README.md, \\"World chunk loss\\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "World parts gone: 6460. Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              action: "Ask: planned work? Anybody playing? Do not restart FWB. Pause the nightly backup and the restart jobs (runbook, step 1), then follow the runbook. Switch them on again once the world is restored or the owner accepts the loss."
+              resolved_summary: "Missing world parts are no longer reported; that is not proof they are back"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#part-of-the-fwb-world-has-disappeared"
       - eval_time: 60m
         alertname: JdwillmsenMinecraftWorldChunksLost
         exp_alerts: []
@@ -725,10 +753,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "28650017"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       - eval_time: 168h30m
         alertname: JdwillmsenMinecraftWorldArchiveShrank
         exp_alerts:
@@ -739,10 +769,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "28650017"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       # The control. This is the expression the alert shipped with, on the same
       # fixture, saying nothing at the two times above and at the time the real
       # rule is firing.
@@ -807,10 +839,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "19304010"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
 
   - interval: 4m
     name: a deeper shrink raises the reported value
@@ -830,10 +864,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "20000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       - eval_time: 171h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
         exp_alerts:
@@ -844,10 +880,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "60000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
 
   - interval: 4m
     name: two exporter pods up, a good reading on one does not hide a loss on the other
@@ -871,10 +909,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       - eval_time: 168h30m
         alertname: CrossPodWorldArchiveShrank
         exp_alerts: []
@@ -901,10 +941,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       - eval_time: 170h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
         exp_alerts:
@@ -915,10 +957,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
 
   - interval: 4m
     name: an archive frozen for 60h by missed backups does not hide the loss after it
@@ -944,10 +988,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "21190489"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       - eval_time: 185h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
         exp_alerts:
@@ -958,10 +1004,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "21190489"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
 
   - interval: 4m
     name: a missed backup holds the last size and does not page
@@ -996,10 +1044,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       - eval_time: 192h30m
         alertname: JdwillmsenMinecraftWorldArchiveShrank
         exp_alerts:
@@ -1010,10 +1060,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
       - eval_time: 200h
         alertname: JdwillmsenMinecraftWorldArchiveShrank
         exp_alerts:
@@ -1024,10 +1076,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
 
   # A size is judged only beside the state its own exporter pod reports. Here a
   # quarter of the world is gone, but the only state gauge is another pod's.
@@ -1105,10 +1159,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "30000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
 
   # A read state beside a size of zero is an empty archive, which
   # BackupArtifactEmpty pages for.
@@ -1147,10 +1203,12 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup is smaller than its recent typical size"
+              summary: "The newest FWB backup is smaller than usual"
               value: "100000000"
-              description: "The newest world archive is more than 2% smaller than the middle size of the past 7d. Treat it as data loss until shown otherwise. First suspend the CronJob minecraft-fwb-backup so the next run cannot rotate a good archive away. Then look for \"Corruption: N missing files\" in the server log and check the map's chunk count. If both are clean, compare the two backups' save-time file lists: a compaction rewrites tables at about the same total size, a loss removes them. This page stops by itself within about 3.5 days even if nothing was repaired. Steps: charts/minecraft-fwb/README.md, \"World chunk loss\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#world-chunk-loss"
+              description: "The newest backup is clearly smaller than usual. Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              action: "Ask: planned work? Anybody playing? Pause the nightly backup and the restart jobs, then check for lost world parts. Do not restart FWB or delete any backup. Switch them on again once the world is restored or no loss is found."
+              resolved_summary: "The newest FWB backup is no longer flagged as small; it may still be"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-is-smaller-than-usual"
 
   # A steady week with nothing wrong, so that "fires" above is a statement about
   # the fixture rather than about the rule being unconditional.
@@ -1188,9 +1246,11 @@ tests:
               backup_job: minecraft-fwb-backup
               artifact: world
             exp_annotations:
-              summary: "Minecraft world backup was taken while the server was writing"
-              description: "The newest world archive was copied from a server that was meant to be running but could not be held, or was stopped while the copy ran (quiesced=0), so its LevelDB can be torn and may not restore. Find out why from the backup job's log (\"the hold no longer covered it\" means a pod stop released the hold) and the server's state, and keep the last quiesced archive until a quiesced one replaces it. Restore procedure: docs/minecraft-fwb-restore-runbook.md."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/minecraft-fwb-restore-runbook.md"
+              summary: "The newest FWB backup may not be restorable"
+              description: "The backup was copied while the server was writing, so it may be torn. Keep the older good backups. Read the backup log for why saving was not paused. Do not restart FWB to fix this."
+              action: "Keep the older good backups. Read the backup log for why saving was not paused. Do not restart FWB to fix this."
+              resolved_summary: "The newest FWB backup is no longer reported as taken while writing"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-newest-fwb-backup-may-not-be-restorable"
       - eval_time: 32h
         alertname: JdwillmsenMinecraftWorldArchiveUnquiesced
         exp_alerts: []

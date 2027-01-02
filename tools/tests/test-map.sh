@@ -1412,9 +1412,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's live players and mobs have stopped updating"
-              description: "The map last accepted a position record from the game server 16m 0s ago; the pack sends one every second even with nobody online, and a server restart is over well inside 15m. The page shows no markers meanwhile and nothing else is affected. Work down the path: mcmap_live_frames_total and mcmap_live_polls_total by result on the map, mc_console_bridge_script_records_total on the bridge, then the server log for [Scripting] lines. charts/minecraft-fwb/README.md, \"Live layer\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#live-layer"
+              summary: "The FWB web map no longer shows where players are"
+              description: "No player position has reached the map for a long time. Only the map is affected. Read the map log, then check the server log for the map pack. Do not restart the game server."
+              action: "Read the map log, then check the server log for the map pack. Do not restart the game server."
+              resolved_summary: "The FWB web map is no longer reported as missing player positions"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-no-longer-shows-where-players-are"
       # Stale is not never-started: the layer worked, and says when.
       - eval_time: 46m
         alertname: JdwillmsenMinecraftMapLiveNeverStarted
@@ -1512,9 +1514,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's live players and mobs have stopped updating"
-              description: "The map last accepted a position record from the game server 16m 0s ago; the pack sends one every second even with nobody online, and a server restart is over well inside 15m. The page shows no markers meanwhile and nothing else is affected. Work down the path: mcmap_live_frames_total and mcmap_live_polls_total by result on the map, mc_console_bridge_script_records_total on the bridge, then the server log for [Scripting] lines. charts/minecraft-fwb/README.md, \"Live layer\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#live-layer"
+              summary: "The FWB web map no longer shows where players are"
+              description: "No player position has reached the map for a long time. Only the map is affected. Read the map log, then check the server log for the map pack. Do not restart the game server."
+              action: "Read the map log, then check the server log for the map pack. Do not restart the game server."
+              resolved_summary: "The FWB web map is no longer reported as missing player positions"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-no-longer-shows-where-players-are"
       - eval_time: 46m
         alertname: JdwillmsenMinecraftMapLiveNeverStarted
         exp_alerts: []
@@ -1532,9 +1536,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's live layer has no data"
-              description: "The map has not accepted a single position record from the game server in the last 1h, or is not being scraped. Either the script pack is not running in the world or its records are not reaching the map. The server pod's logs say which: the init container install-map-pack logs why it skipped, the server's pack stack line names \"mcmap live positions\" when the pack loaded, and [Scripting] MCMAP1 lines are the records themselves. The pack only loads when the server starts. charts/minecraft-fwb/README.md, \"Live layer\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#live-layer"
+              summary: "The FWB web map has never shown live players"
+              description: "The map has had no player position in the last 1h, or it is not being read at all. Read the server log to see whether the map pack loaded. Do not restart the game server to fix the map."
+              action: "Read the server log to see whether the map pack loaded. Do not restart the game server to fix the map."
+              resolved_summary: "The FWB web map has received player positions"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-never-shown-live-players"
 
   # The pack never installed, or the bridge never passed a record on. The
   # map is up and its gauge is there, reading zero, which is why the rule
@@ -1557,9 +1563,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's live layer has no data"
-              description: "The map has not accepted a single position record from the game server in the last 1h, or is not being scraped. Either the script pack is not running in the world or its records are not reaching the map. The server pod's logs say which: the init container install-map-pack logs why it skipped, the server's pack stack line names \"mcmap live positions\" when the pack loaded, and [Scripting] MCMAP1 lines are the records themselves. The pack only loads when the server starts. charts/minecraft-fwb/README.md, \"Live layer\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#live-layer"
+              summary: "The FWB web map has never shown live players"
+              description: "The map has had no player position in the last 1h, or it is not being read at all. Read the server log to see whether the map pack loaded. Do not restart the game server to fix the map."
+              action: "Read the server log to see whether the map pack loaded. Do not restart the game server to fix the map."
+              resolved_summary: "The FWB web map has received player positions"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-never-shown-live-players"
       - eval_time: 2h
         alertname: JdwillmsenMinecraftMapLiveStale
         exp_alerts: []
@@ -1584,9 +1592,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: "The Minecraft FWB map's live layer has no data"
-              description: "The map has not accepted a single position record from the game server in the last 1h, or is not being scraped. Either the script pack is not running in the world or its records are not reaching the map. The server pod's logs say which: the init container install-map-pack logs why it skipped, the server's pack stack line names \"mcmap live positions\" when the pack loaded, and [Scripting] MCMAP1 lines are the records themselves. The pack only loads when the server starts. charts/minecraft-fwb/README.md, \"Live layer\"."
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#live-layer"
+              summary: "The FWB web map has never shown live players"
+              description: "The map has had no player position in the last 1h, or it is not being read at all. Read the server log to see whether the map pack loaded. Do not restart the game server to fix the map."
+              action: "Read the server log to see whether the map pack loaded. Do not restart the game server to fix the map."
+              resolved_summary: "The FWB web map has received player positions"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-never-shown-live-players"
       - eval_time: 16m
         alertname: JdwillmsenMinecraftMapLiveStale
         exp_alerts: []
@@ -1727,15 +1737,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: The Minecraft FWB map failed its browser checks
-              description: >-
-                The last run of the map's browser checks failed: a check did, or the
-                run was killed or did not finish by its deadline. The Job's log has
-                one line of JSON a check, with a verdict, a reason from the suite's
-                own list and what it measured; a run that was killed has no last
-                line saying how it ended. charts/minecraft-fwb/README.md, "Browser
-                checks".
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "The FWB web map failed its browser checks"
+              description: "The last automatic test of the web map failed or did not finish. The game is not affected. Read the failed test job's log for which check failed."
+              action: "Read the failed test job's log for which check failed."
+              resolved_summary: "The FWB web map checks are no longer reported as failing"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-failed-its-browser-checks"
       - eval_time: 2h59m
         alertname: JdwillmsenMinecraftMapChecksFailing
         exp_alerts:
@@ -1744,15 +1750,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: The Minecraft FWB map failed its browser checks
-              description: >-
-                The last run of the map's browser checks failed: a check did, or the
-                run was killed or did not finish by its deadline. The Job's log has
-                one line of JSON a check, with a verdict, a reason from the suite's
-                own list and what it measured; a run that was killed has no last
-                line saying how it ended. charts/minecraft-fwb/README.md, "Browser
-                checks".
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "The FWB web map failed its browser checks"
+              description: "The last automatic test of the web map failed or did not finish. The game is not affected. Read the failed test job's log for which check failed."
+              action: "Read the failed test job's log for which check failed."
+              resolved_summary: "The FWB web map checks are no longer reported as failing"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-failed-its-browser-checks"
       - eval_time: 3h5m
         alertname: JdwillmsenMinecraftMapChecksFailing
         exp_alerts: []
@@ -1787,15 +1789,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: The Minecraft FWB map failed its browser checks
-              description: >-
-                The last run of the map's browser checks failed: a check did, or the
-                run was killed or did not finish by its deadline. The Job's log has
-                one line of JSON a check, with a verdict, a reason from the suite's
-                own list and what it measured; a run that was killed has no last
-                line saying how it ended. charts/minecraft-fwb/README.md, "Browser
-                checks".
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "The FWB web map failed its browser checks"
+              description: "The last automatic test of the web map failed or did not finish. The game is not affected. Read the failed test job's log for which check failed."
+              action: "Read the failed test job's log for which check failed."
+              resolved_summary: "The FWB web map checks are no longer reported as failing"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-failed-its-browser-checks"
 
   # Runs stop being started, the last one having passed. Quiet through
   # seven hours, which covers the night and a run skipped beside it, and
@@ -1826,14 +1824,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: The Minecraft FWB map's browser checks have stopped running
-              description: >-
-                No run of the map's browser checks has been started for
-                7h 32m 0s, which is longer than the
-                schedule ever leaves. Nothing is watching the page meanwhile. Check
-                that the minecraft-fwb-map-checks CronJob is not suspended
-                and that its pods can be scheduled.
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "The FWB web map checks have stopped running"
+              description: "No automatic test of the web map has started for longer than its schedule allows. Check the test job is not paused and can start."
+              action: "Check the test job is not paused and can start."
+              resolved_summary: "The FWB web map checks are no longer reported as stopped"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-checks-have-stopped-running"
 
   # Switched on and never once started: the staleness rule has nothing to
   # subtract and says nothing, so this one has to.
@@ -1860,12 +1855,11 @@ tests:
               namespace: jdwillmsen-prd
               cronjob: minecraft-fwb-map-checks
             exp_annotations:
-              summary: The Minecraft FWB map's browser checks have never run
-              description: >-
-                The checks are switched on and the
-                minecraft-fwb-map-checks CronJob has never started a run,
-                or kube-state-metrics is not reporting it.
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "The FWB web map checks have never run"
+              description: "The tests are switched on but none has ever started. Check the test job exists and can start."
+              action: "Check the test job exists and can start."
+              resolved_summary: "The FWB web map checks are no longer reported as never run"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-checks-have-never-run"
 
   # One wrong secret, from inside the cluster: told, and done with a quarter
   # of an hour after it.
@@ -1887,15 +1881,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: The Minecraft FWB map refused an exchange for a service session
-              description: >-
-                The map's internal port was asked for a service session and said no.
-                mcmap_service_exchanges_total by result says how: denied is a wrong
-                secret, limited is a wrong one past the few judged each minute,
-                malformed is a secret put in an address. The map logs each as "map
-                service session refused" with the caller's address. If the checks are failing too, the map and the job
-                are not reading the same Secret.
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "The FWB web map refused a test sign-in"
+              description: "Something asked the map for a test sign-in with a wrong secret or a badly made request. Read the map log for the caller. If the map checks also fail, their secret no longer matches."
+              action: "Read the map log for the caller. If the map checks also fail, their secret no longer matches."
+              resolved_summary: "No refused FWB map test sign-in has been seen lately"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-refused-a-test-sign-in"
       - eval_time: 33m
         alertname: JdwillmsenMinecraftMapServiceExchangeFromOutside
         exp_alerts: []
@@ -1928,15 +1918,11 @@ tests:
               namespace: jdwillmsen-prd
               source: loopback
             exp_annotations:
-              summary: A service session for the Minecraft FWB map was asked for from outside the cluster
-              description: >-
-                An exchange reached the map's internal port from loopback:
-                loopback is a kubectl port-forward, other is an address with no
-                business there. A run of the checks from a developer's or an agent's
-                machine looks like this, and is meant to: it is expected only when the
-                owner allowed that run. The map's log line for it carries the caller's
-                user agent, which names who said they were allowed.
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "A FWB map test sign-in was asked for from outside"
+              description: "The map's internal sign-in was reached from outside, whether or not it was let in. Source: loopback. Check the owner allowed a manual test run. If not, read the map log for the caller and tell the owner."
+              action: "Check the owner allowed a manual test run. If not, read the map log for the caller and tell the owner."
+              resolved_summary: "No outside FWB map test sign-in has been seen lately"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-fwb-map-test-sign-in-was-asked-for-from-outside"
 
   # Five sessions in an hour where the schedule asks for one.
   - interval: 1m
@@ -1955,14 +1941,11 @@ tests:
               tenant: jdwillmsen
               namespace: jdwillmsen-prd
             exp_annotations:
-              summary: More service sessions for the Minecraft FWB map are being issued than its checks ask for
-              description: >-
-                More than 3 service
-                sessions were issued in an hour, and the schedule asks for fewer. Each
-                is a "map service session issued" line in the map's log with the
-                caller's address. If the callers are not the checks' own pods, rotate
-                the Secret by raising map.checks.secret.generation.
-              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/charts/minecraft-fwb/README.md#browser-checks"
+              summary: "The FWB web map is issuing too many test sign-ins"
+              description: "More test sign-ins were given in an hour than the checks need. Read the map log for the callers. If they are not the checks, have the secret rotated."
+              action: "Read the map log for the callers. If they are not the checks, have the secret rotated."
+              resolved_summary: "FWB map test sign-ins are no longer above the expected number"
+              runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-is-issuing-too-many-test-sign-ins"
       - eval_time: 150m
         alertname: JdwillmsenMinecraftMapServiceExchangeRate
         exp_alerts: []

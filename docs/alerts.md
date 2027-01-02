@@ -1,13 +1,15 @@
 # Alerts: what to do
 
-Crew lab and FWB alerts without a longer runbook of their own link to an entry here. The heading
-is the alert's first line.
+Crew lab and FWB alerts link to an entry here. The heading is the alert's first line; **More**
+opens the longer runbook.
 
 **Never, for any FWB alert:** delete the FWB server pod, run `kubectl rollout restart` on it, or
 restart it while players are on. Both of the first two can lose the world.
 
 **If the server log says `Read-only file system`:** do not stop, restart or delete anything, even
-with nobody online. The world must be [copied off the disk](minecraft-fwb-joinability-runbook.md#volume-read-only) first.
+with nobody online. The world must be [copied off the
+disk](minecraft-fwb-joinability-runbook.md#volume-read-only) first. Pause the restart jobs too
+(step 1 there), and switch them on again with its step 4.
 
 **Before anyone restarts, starts, stops or deletes a game server, ask: Is planned work running? Is
 anybody playing?** This goes for the steps in the linked runbooks too.
@@ -81,6 +83,222 @@ Commands only read. Run them on the devbox, or paste one to an agent.
   ```
 
 - **Fixed when:** the alert resolves after the bigger size is live.
+
+### FWB cannot write to its disk: touch nothing, copy the world first
+
+`JdwillmsenMinecraftWorldVolumeReadOnly`
+
+- **You notice:** Players may be unable to join.
+- **Means:** The disk went read-only. A restart or remount can start a repair that drops world files.
+- **Urgency:** Now.
+- **First step:** do not stop, restart or delete anything, even with nobody online. Ask: is planned
+  work running, is anybody playing? Pause the restart jobs ([volume
+  read-only](minecraft-fwb-joinability-runbook.md#volume-read-only)), copy the world off the disk,
+  then involve the owner.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get pod jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0
+  ```
+
+- **Fixed when:** the world is copied, the disk is writable again and the owner has agreed the way
+  forward. The alert clearing alone does not show this. The restart jobs are switched on again.
+- **More:** [copy the world off](minecraft-fwb-joinability-runbook.md#volume-read-only)
+
+### FWB is down and stuck on an old setup
+
+`JdwillmsenMinecraftServerStaleRevision`
+
+- **You notice:** Nobody can join.
+- **Means:** The server is not ready and will not move to its newer setup by itself.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running, is anybody playing? Read the log: if it says
+  `Read-only file system`, touch nothing. Check no backup or map copy is running (a stop never
+  finishes while saving is paused). Then follow the runbook: announce, wait 120 seconds, confirm
+  nobody is on, and only then `stop`. Never delete the pod or `rollout restart`.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs
+  ```
+
+- **Fixed when:** the alert resolves and you can join.
+- **More:** [stuck on an old setup](minecraft-fwb-joinability-runbook.md#superseded-revision)
+
+### FWB is held closed because world files look damaged
+
+`JdwillmsenMinecraftWorldGuardHeld`
+
+- **You notice:** Nobody can join.
+- **Means:** The world guard found missing or damaged files and is holding the server so they are not repaired away.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running, is anybody playing? Do not delete the pod. Pause
+  the nightly backup and the restart jobs (step 1 of [world chunk
+  loss](../charts/minecraft-fwb/README.md#world-chunk-loss)) and switch them on again with its
+  last step when this is fixed. Read which files are damaged. Restore a good world (preferred,
+  see the [restore runbook](minecraft-fwb-restore-runbook.md)); accepting the damage loses those
+  parts and is the owner's call. Restore or accept within 24 hours.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c world-guard | tail -3
+  ```
+
+- **Fixed when:** the world is restored, or the owner accepted the loss, you can join, and the
+  nightly backup and restart jobs are switched on again.
+- **More:** [world guard held](../charts/minecraft-fwb/README.md#world-guard-held)
+
+### FWB started with damaged world files and may drop part of the world
+
+`JdwillmsenMinecraftWorldGuardWouldHold`
+
+- **You notice:** Nothing at first; parts of the world may go.
+- **Means:** The world guard saw damage but is set to warn only, so the server started and will repair the damage away.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running, is anybody playing? Do not restart the server. Pause
+  the nightly backup and the restart jobs (step 1 of [world chunk
+  loss](../charts/minecraft-fwb/README.md#world-chunk-loss)) so a good copy is not rotated away,
+  then restore.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c world-guard | tail -3
+  ```
+
+- **Fixed when:** the world is restored and checked. The alert clears by itself about 30 minutes
+  after the warning line. The nightly backup and restart jobs are switched on again.
+- **More:** [world guard held](../charts/minecraft-fwb/README.md#world-guard-held)
+
+### FWB says its world files are damaged
+
+`JdwillmsenMinecraftWorldCorruptionReported`, `JdwillmsenMinecraftWorldCorruptionLogged`
+
+- **You notice:** Maybe nothing yet; parts of the world may be gone.
+- **Means:** The server logged damaged world data. The repair it runs drops what it cannot find, so a clean start is not a healthy world.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running, is anybody playing? Do not restart or delete the
+  server. Pause the nightly backup and the restart jobs (runbook, step 1), then measure what is
+  missing. You may get this twice, once from each of two checks.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=6h | grep -aE "NOT OK|Level corruption" | tail -5
+  ```
+
+- **Fixed when:** the world is checked or restored. The alert clears with time, which proves
+  nothing. The nightly backup and restart jobs are switched on again.
+- **More:** [world chunk loss](../charts/minecraft-fwb/README.md#world-chunk-loss)
+
+### Part of the FWB world has disappeared
+
+`JdwillmsenMinecraftWorldChunksLost`
+
+- **You notice:** Builds or land missing, replaced by fresh terrain.
+- **Means:** World parts that existed before are gone. Walking there rebuilds them empty.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running, is anybody playing? Do not restart the server. Pause
+  the nightly backup and the restart jobs (runbook, step 1), then use the dashboard to see how much
+  is gone before restoring.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs deploy/jdwillmsen-minecraft-fwb-prd-map --since=1h | tail -30
+  ```
+
+- **Fixed when:** the world is restored and checked, or the owner accepted the loss in the map. The
+  nightly backup and restart jobs are switched on again.
+- **More:** [world chunk loss](../charts/minecraft-fwb/README.md#world-chunk-loss)
+
+### The FWB world has become smaller
+
+`JdwillmsenMinecraftWorldChunkCountDropped`
+
+- **You notice:** Maybe nothing yet; builds may be missing.
+- **Means:** The world holds fewer parts than it did in the last day. After a deliberate restore this is expected.
+- **Urgency:** Now, unless you just restored an older world.
+- **Do nothing if:** an older world was restored on purpose.
+- **First step:** ask: is planned work running, is anybody playing? If not a planned restore, do not
+  restart the server, pause the nightly backup and the restart jobs (runbook, step 1) and compare
+  with the latest backup.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs deploy/jdwillmsen-minecraft-fwb-prd-map --since=1h | tail -30
+  ```
+
+- **Fixed when:** the world is checked. The alert also clears after a day on its own. The nightly
+  backup and restart jobs are switched on again.
+- **More:** [world chunk loss](../charts/minecraft-fwb/README.md#world-chunk-loss)
+
+### The newest FWB backup is smaller than usual
+
+`JdwillmsenMinecraftWorldArchiveShrank`
+
+- **You notice:** Nothing yet.
+- **Means:** The newest backup is clearly smaller than the past week's, which may mean the world lost data.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running, is anybody playing? Pause the nightly backup and the
+  restart jobs (runbook, step 1). Then look for damage lines in the server log and check the map's
+  chunk count. Do not delete any backup.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=6h | grep -aE "NOT OK|Level corruption" | tail -5
+  ```
+
+- **Fixed when:** the loss is ruled out or restored. The alert stops by itself after a few days even
+  if nothing was repaired. The nightly backup and restart jobs are switched on again.
+- **More:** [world chunk loss](../charts/minecraft-fwb/README.md#world-chunk-loss)
+
+### The newest FWB backup may not be restorable
+
+`JdwillmsenMinecraftWorldArchiveUnquiesced`
+
+- **You notice:** Nothing yet; a restore could fail.
+- **Means:** The backup was copied while the server was writing, so it may be torn.
+- **Urgency:** Now.
+- **First step:** do not delete older backups. Read the backup log for why saving was not paused
+  (`the hold no longer covered it` means a server stop released it).
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs | grep minecraft-fwb-prd-backup
+  ```
+
+- **Fixed when:** a newer backup was taken properly.
+- **More:** [restore runbook](minecraft-fwb-restore-runbook.md)
+
+### The newest FWB backup holds less world than an older one
+
+`JdwillmsenMinecraftWorldArchiveChunksDropped`
+
+- **You notice:** Nothing yet; builds may be missing.
+- **Means:** The newest backup has fewer world parts than the best one still kept.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running, is anybody playing? Delete no backup. Old backups
+  are kept while this fires. Check the backup job log for `could not read`, which can make this
+  false, then pause the nightly backup and the restart jobs (step 1 of [world chunk
+  loss](../charts/minecraft-fwb/README.md#world-chunk-loss)) and follow the rest of it.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs | grep minecraft-fwb-prd-backup
+  ```
+
+- **Fixed when:** a newer backup matches the best one, or the owner accepted the smaller world.
+  The nightly backup and restart jobs are switched on again.
+- **More:** [backup retention](../charts/minecraft-fwb/README.md#backup-retention)
+
+### The FWB disk is filling fast and the server will stop
+
+`JdwillmsenMinecraftWorldVolumeFillingFast`
+
+- **You notice:** Nothing yet; the server will stop when the disk is full.
+- **Means:** At the recent rate the world disk is full within 2 hours, which stops the server and can damage the world.
+- **Urgency:** Now.
+- **First step:** ask: is planned work running (a restore writes a lot), is anybody playing? Find
+  what is growing. Delete nothing and do not restart the server until you know. Pause the
+  restart jobs (step 1 of [volume
+  read-only](minecraft-fwb-joinability-runbook.md#volume-read-only)) and switch them on again
+  once the disk has room. If the log says `Read-only file system`, touch nothing.
+
+  ```bash
+  kubectl -n jdwillmsen-prd exec jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock -- sh -c 'du -xh /data | sort -h | tail'
+  ```
+
+- **Fixed when:** free space stops falling; check how much is left. The restart jobs are
+  switched on again.
+- **More:** [world volume filling fast](../charts/minecraft-fwb/README.md#world-volume-filling-fast)
 
 ## FWB server and checks
 
@@ -226,6 +444,118 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 
 - **Fixed when:** the panels show numbers.
 
+## FWB world and backups
+
+Pausing the nightly backup and the restart jobs is step 1 of [world chunk loss](../charts/minecraft-fwb/README.md#world-chunk-loss). **Switch them on again**
+(last step there) once the world is restored and checked, no loss was found, or the owner accepted the
+loss. While the backup is paused there are no new backups, and "The FWB world was not backed up"
+stays silent.
+
+### The FWB world was not backed up
+
+`JdwillmsenMinecraftBackupMissed`
+
+- **You notice:** Nothing.
+- **Means:** A nightly backup that was due has not succeeded. A restore now would lose what players did since the last good one.
+- **Urgency:** Same day.
+- **First step:** read the last backup job. Do not delete older backups or run one by hand while a
+  world damage alert is firing.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs | grep minecraft-fwb-prd-backup
+  ```
+
+- **Fixed when:** a backup succeeds. A paused backup job also clears this alert.
+- **More:** [backup missed](../charts/minecraft-fwb/README.md#backup-missed)
+
+### FWB world damage checks have stopped
+
+`JdwillmsenMinecraftWorldNotCensused`
+
+- **You notice:** Nothing.
+- **Means:** The world is not being counted, so lost world parts would not alert. Damaged world
+  files can cause this.
+- **Urgency:** Read the server log for damage now; the rest the same day.
+- **First step:** look for damage lines in the server log, then read the map and console bridge
+  logs. Do not restart the game server. If there are damage lines, follow [FWB says its world
+  files are damaged](#fwb-says-its-world-files-are-damaged).
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=6h | grep -aE "NOT OK|Level corruption" | tail -5
+  kubectl -n jdwillmsen-prd logs deploy/jdwillmsen-minecraft-fwb-prd-map --since=1h | tail -30
+  ```
+
+- **Fixed when:** the map log shows a new successful count.
+- **More:** [world chunk loss](../charts/minecraft-fwb/README.md#world-chunk-loss)
+
+### Old FWB backups are being kept on purpose
+
+`JdwillmsenMinecraftWorldArchiveRetentionHeld`
+
+- **You notice:** Nothing.
+- **Means:** Old backups are not being deleted, usually to protect a good copy. Storage fills meanwhile.
+- **Urgency:** Same day; now if the reason is lost world.
+- **First step:** read the reason: `world-loss-ledger` or `chunk-regression` means world may be
+  missing; `chunks-unknown` means there was no fresh world count when the backup was taken. Delete
+  no backup by hand.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs | grep minecraft-fwb-prd-backup
+  ```
+
+- **Fixed when:** the alert resolves.
+- **More:** [backup retention](../charts/minecraft-fwb/README.md#backup-retention)
+
+### Cleaning up old FWB backups failed
+
+`JdwillmsenMinecraftWorldArchiveRetentionFailed`
+
+- **You notice:** Nothing.
+- **Means:** The backup was written, but removing old ones failed and nothing was deleted.
+- **Urgency:** This week.
+- **First step:** read the latest backup job's log for the error. Delete no backup by hand.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs | grep minecraft-fwb-prd-backup
+  ```
+
+- **Fixed when:** a later backup cleans up without an error.
+- **More:** [backup retention](../charts/minecraft-fwb/README.md#backup-retention)
+
+### The FWB backup storage is nearly full
+
+`JdwillmsenMinecraftWorldBackupClaimFilling`
+
+- **You notice:** Nothing.
+- **Means:** Backup storage is nearly full; once full, every backup fails.
+- **Urgency:** This week.
+- **First step:** see whether old backups are being held on purpose, and why. Then have an agent
+  raise `backup.size`. Delete no backup by hand.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get pvc | grep backup
+  ```
+
+- **Fixed when:** the alert resolves.
+- **More:** [backup retention](../charts/minecraft-fwb/README.md#backup-retention)
+
+### No monthly FWB backup copy has been kept
+
+`JdwillmsenMinecraftWorldMonthlyBackupMissing`
+
+- **You notice:** Nothing.
+- **Means:** No backup from this month (or last, early on) passed the checks to be kept long term.
+- **Urgency:** This week.
+- **First step:** read the backup job log for why no backup passed. Restoring is covered by the
+  [restore runbook](minecraft-fwb-restore-runbook.md).
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs | grep minecraft-fwb-prd-backup
+  ```
+
+- **Fixed when:** the alert resolves.
+- **More:** [backup retention](../charts/minecraft-fwb/README.md#backup-retention)
+
 ## FWB web map
 
 ### A new admin sign-in key was added to the FWB map
@@ -369,6 +699,128 @@ Commands only read. Run them on the devbox, or paste one to an agent.
   ```
 
 - **Fixed when:** the alert resolves (can take days).
+
+### The FWB web map no longer shows where players are
+
+`JdwillmsenMinecraftMapLiveStale`
+
+- **You notice:** No players or mobs on the web map.
+- **Means:** No player position has reached the map for a long time. Only the map is affected.
+- **Urgency:** Can wait until morning.
+- **First step:** read the map log, then see whether the server is still printing position records.
+  Do not restart the game server.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=5m | grep -ac MCMAP1
+  ```
+
+- **Fixed when:** players show on the map again.
+- **More:** [live layer](../charts/minecraft-fwb/README.md#live-layer)
+
+### The FWB web map has never shown live players
+
+`JdwillmsenMinecraftMapLiveNeverStarted`
+
+- **You notice:** No players or mobs on the web map.
+- **Means:** The map has had no player position in the last hour, or it is not being read at all.
+- **Urgency:** Can wait until morning.
+- **First step:** see whether the server log names `mcmap live positions` at start and prints
+  `MCMAP1` lines. The pack loads only when the server starts; do not restart it just for this.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=5m | grep -ac MCMAP1
+  ```
+
+- **Fixed when:** players show on the map.
+- **More:** [live layer](../charts/minecraft-fwb/README.md#live-layer)
+
+### The FWB web map failed its browser checks
+
+`JdwillmsenMinecraftMapChecksFailing`
+
+- **You notice:** The web map may be wrong.
+- **Means:** The last automatic test of the web map failed or did not finish. The game is not affected.
+- **Urgency:** Can wait until morning.
+- **First step:** read the failed job's log: one line a check, with a reason.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get jobs | grep map-checks
+  ```
+
+- **Fixed when:** a later run passes.
+- **More:** [browser checks](../charts/minecraft-fwb/README.md#browser-checks)
+
+### The FWB web map checks have stopped running
+
+`JdwillmsenMinecraftMapChecksStale`
+
+- **You notice:** Nothing.
+- **Means:** No automatic test of the web map has started for longer than its schedule allows.
+- **Urgency:** Can wait until morning.
+- **First step:** see whether the job is paused or cannot start.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get cronjob | grep map-checks
+  ```
+
+- **Fixed when:** a run starts.
+- **More:** [browser checks](../charts/minecraft-fwb/README.md#browser-checks)
+
+### The FWB web map checks have never run
+
+`JdwillmsenMinecraftMapChecksNeverRan`
+
+- **You notice:** Nothing.
+- **Means:** The tests are switched on but none has ever started.
+- **Urgency:** Can wait until morning.
+- **First step:** see whether the job exists.
+
+  ```bash
+  kubectl -n jdwillmsen-prd get cronjob | grep map-checks
+  ```
+
+- **Fixed when:** a run starts.
+- **More:** [browser checks](../charts/minecraft-fwb/README.md#browser-checks)
+
+### The FWB web map refused a test sign-in
+
+`JdwillmsenMinecraftMapServiceExchangeRefused`
+
+- **You notice:** Nothing.
+- **Means:** Something asked the map for a test sign-in with a wrong secret or a badly made request.
+- **Urgency:** Same day.
+- **First step:** read who was refused.
+
+  ```bash
+  kubectl -n jdwillmsen-prd logs deploy/jdwillmsen-minecraft-fwb-prd-map --since=1h | grep "map service session refused" | tail -5
+  ```
+
+- **Fixed when:** no new refusals.
+- **More:** [browser checks](../charts/minecraft-fwb/README.md#browser-checks)
+
+### A FWB map test sign-in was asked for from outside
+
+`JdwillmsenMinecraftMapServiceExchangeFromOutside`
+
+- **You notice:** Nothing.
+- **Means:** The map's internal sign-in was reached from outside, whether or not it was let in.
+- **Urgency:** Same day.
+- **Do nothing if:** the owner allowed that run.
+- **First step:** was a run from a developer's or agent's machine allowed? If not, tell the owner.
+- **Fixed when:** no new requests.
+- **More:** [browser checks](../charts/minecraft-fwb/README.md#browser-checks)
+
+### The FWB web map is issuing too many test sign-ins
+
+`JdwillmsenMinecraftMapServiceExchangeRate`
+
+- **You notice:** Nothing.
+- **Means:** More test sign-ins were given in an hour than the checks need.
+- **Urgency:** Same day.
+- **First step:** read the callers. If they are not the checks' own, an agent raises
+  `map.checks.secret.generation`.
+- **Fixed when:** the hourly count is back to normal.
+- **More:** [browser checks](../charts/minecraft-fwb/README.md#browser-checks)
 
 ## Crew lab
 
