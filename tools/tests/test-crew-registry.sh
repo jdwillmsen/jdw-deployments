@@ -61,6 +61,8 @@ for uid, u in units.items():
             want[dst] = d[src]
     if uid in stopped:
         want["stopped"] = True
+    if d.get("retire"):
+        want["retire"] = True
     assert u == want, (u, want)
 
 # The registry file is the only roster.
@@ -120,6 +122,32 @@ dep = next(d for d in yaml.safe_load_all(open(sys.argv[1]))
            if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "crew-23")
 assert "CREW_KIT_REV" not in [e["name"] for e in dep["spec"]["template"]["spec"]["containers"][0]["env"]]
 PY
+
+# retire reaches the file only when true, and changes nothing else in the release.
+render --set 'crew.units[1].retire=false' > "$work/kept.yaml"
+render --set 'crew.units[1].retire=true' > "$work/retire.yaml"
+python3 - "$work/prd.yaml" "$work/kept.yaml" "$work/retire.yaml" <<'PY' || fail "retire is not rendered as expected"
+import sys, yaml
+def load(path):
+    docs = {(d["kind"], d["metadata"]["name"]): d for d in yaml.safe_load_all(open(path)) if d}
+    reg = yaml.safe_load(docs.pop(("ConfigMap", "crew-registry"))["data"]["registry.yaml"])
+    return docs, {u["id"]: u for u in reg["units"]}
+(base, was), (kept, off), (got, now) = map(load, sys.argv[1:])
+assert base == kept == got, "retire changed something besides the registry"
+assert off == was and "retire" not in off["crew-02"], off["crew-02"]
+assert now == {**was, "crew-02": {**was["crew-02"], "retire": True}}, now["crew-02"]
+PY
+
+# A unit that cannot drain safely is refused.
+refused() {
+  local why="$1"; shift
+  if render "$@" > /dev/null 2> "$work/err"; then fail "rendered: $why"; fi
+  grep -q "$why" "$work/err" || fail "refused for another reason than: $why"
+}
+refused "retire is refused on an idle unit" --set 'crew.units[25].retire=true'
+refused "retire is refused on a unit on another server" \
+  -f "$chart/values-fwb-seed-unit.yaml" --set 'crew.fwbSeedUnits[0].retire=true'
+refused "retire must be true or false" --set-string 'crew.units[1].retire=false'
 
 # crew-control refuses the whole file for a return place it does not list.
 if render --set crew.world.returnPlace=nowhere > /dev/null 2>&1; then
