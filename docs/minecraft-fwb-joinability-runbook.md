@@ -79,7 +79,7 @@ kubectl get pod -n <namespace> <release>-minecraft-bedrock-0
 curl -s <prometheus>/api/v1/query?query=mc_agent_server_tps
 ```
 
-Give it two minutes. The nightly restart at 09:40 UTC and the hourly version
+Give it two minutes. The daily restart at 16:40 UTC and the hourly version
 check both produce this state briefly and legitimately, which is why the alert
 waits ten. If it persists with a healthy pod and a normal tick rate, capture a
 thread sample before restarting anything — a server that accepts connections

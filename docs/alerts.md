@@ -6,6 +6,9 @@ is the alert's first line.
 **Never, for any FWB alert:** delete the FWB server pod, run `kubectl rollout restart` on it, or
 restart it while players are on. Both of the first two can lose the world.
 
+**If the server log says `Read-only file system`:** do not stop, restart or delete anything, even
+with nobody online. The world must be [copied off the disk](minecraft-fwb-joinability-runbook.md#volume-read-only) first.
+
 **Before anyone restarts, starts, stops or deletes a game server, ask: Is planned work running? Is
 anybody playing?** This goes for the steps in the linked runbooks too.
 
@@ -26,6 +29,8 @@ Commands only read. Run them on the devbox, or paste one to an agent.
   ```bash
   kubectl -n jdwillmsen-prd get pod jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -o wide
   ```
+
+  Before anything restarts it, read its log for `Read-only file system` (see the top of this page).
 
 - **Fixed when:** the alert resolves and you can join.
 - **More:** [server is down](minecraft-fwb-joinability-runbook.md#unreachable-the-server-is-down)
