@@ -117,7 +117,7 @@ minecraft-bedrock:
     # default rolling tag, which upgrades the server binary underneath a live
     # world; for a GitOps workload whose state is the whole point, that is a
     # silent-change hazard rather than a convenience.
-    tag: "2026.12.2"
+    tag: "2026.12.3"
     pullPolicy: IfNotPresent
 
   # RollingUpdate never runs two writers: a StatefulSet terminates its pod and
@@ -743,7 +743,7 @@ backup:
     # skip window; a long one, up to the job's 09:10 deadline, does not.
     schedule: "10 5 * * *"
     # Pinned by digest: it holds the Drive credentials.
-    image: rclone/rclone:1.74.4@sha256:c61954aaa32328a5486715dd063a81c7879f5195ad3505cd362deddd509dc4a1
+    image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     # Newest archives kept off-site: the latest world plus one to fall back to
     # if the latest is bad.
     keep: 2
