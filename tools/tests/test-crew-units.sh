@@ -144,6 +144,12 @@ def senv(dep):
     c = dep["spec"]["template"]["spec"]["containers"][0]
     return {e["name"]: e.get("value") for e in c["env"]}
 
+# Chest sharing is per unit: two haulers, each protecting its own amount.
+sharing = {uid: (senv(d).get("CREW_SHARED_CHESTS"), senv(d).get("CREW_PROTECT"))
+           for uid, d in all_deps.items()
+           if {"CREW_SHARED_CHESTS", "CREW_PROTECT"} & senv(d).keys()}
+assert sharing == {"crew-10": ("true", "brick=16"), "crew-14": ("true", "brick=8")}, sharing
+
 # Every lab unit has a home: a work yard's is where the pack puts the unit, a
 # mender's the arena floor, and everyone else's the hub spawn it joins at.
 homes = {uid: senv(deps[uid])["HOME_POS"] for uid in deps}
@@ -237,6 +243,16 @@ if helm template crew-lab "$chart" --namespace jdwillmsen-prd -f "$chart/values.
   fail "a mender home inside the hub sphere rendered"
 fi
 grep -q "within 200 blocks of the hub spawn" "$work/bad.err" || fail "a hub-sphere home failed without saying so: $(cat "$work/bad.err")"
+
+# crew refuses to start on CREW_PROTECT without sharing, and an idle unit
+# takes no turn at a chest. crew.units[9] is crew-10; [25] is the idle crew-27.
+for bad in 'crew.units[9].sharedChests=false' 'crew.units[25].sharedChests=true'; do
+  if helm template crew-lab "$chart" --namespace jdwillmsen-prd -f "$chart/values.yaml" \
+      --set "$bad" > "$work/bad.yaml" 2> "$work/bad.err"; then
+    fail "$bad rendered"
+  fi
+  grep -q "sharedChests" "$work/bad.err" || fail "$bad failed without saying why: $(cat "$work/bad.err")"
+done
 
 # A unit's replicas can be overridden alone, including to 0.
 helm template crew-lab "$chart" --namespace jdwillmsen-prd \

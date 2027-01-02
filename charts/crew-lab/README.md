@@ -184,6 +184,12 @@ chart merges it with `crew.units` by id. Such a unit may also set
 already gets the lab's kit chest. A lab unit that is not a warrior may set
 `kitGear: true` for `KIT_GEAR` at that chest (only `crew-22` does).
 
+A working unit with `sharedChests: true` gets `CREW_SHARED_CHESTS`, and its
+`protect` (`item=count,...`) becomes `CREW_PROTECT`. It then leaves what other
+sharing units protect in a chest. Units without it ignore claims, so set it on
+every unit that uses a shared chest. `crew-10` and `crew-14` have it for the lab
+check, protecting `brick`, which no standing work touches.
+
 ### Warrior training switch
 
 The squad id carries a `lab-` prefix on purpose: the squad service only hands a

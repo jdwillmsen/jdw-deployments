@@ -420,6 +420,8 @@ crew:
       name: Jasper
       role: hauler
       sharedVolume: true
+      sharedChests: true
+      protect: "brick=16"
     - id: crew-11
       name: Kettle
       role: shaft
@@ -436,6 +438,8 @@ crew:
       name: Nugget
       role: hauler
       sharedVolume: true
+      sharedChests: true
+      protect: "brick=8"
     - id: crew-15
       name: Onyx
       role: shaft
