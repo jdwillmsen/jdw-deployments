@@ -142,7 +142,7 @@ spec:
             {{- fail (printf "unit %s: an idle unit takes no sharedChests; it works no chest" $unit.id) }}
             {{- end }}
             {{- if $idle }}
-            {{- range list "role" "squad" "workPlan" "survival" "server" "kitGear" }}
+            {{- range list "role" "squad" "workPlan" "survival" "server" "kitGear" "memory" "learnedHome" }}
             {{- if hasKey $unit . }}
             {{- fail (printf "unit %s: an idle unit takes no %s; crew refuses worker settings in idle mode, and the unit-kit pack would tp and equip it" $unit.id .) }}
             {{- end }}
@@ -159,8 +159,22 @@ spec:
             {{- if (default dict $unit.survival).homePos }}
             {{- fail (printf "unit %s: a lab unit takes homePos, not survival.homePos, which would set HOME_POS twice" $unit.id) }}
             {{- end }}
+            {{- if $unit.learnedHome }}
+            {{- /* crew lets HOME_POS outrank a remembered bed, so a unit that
+            is to walk back to one is given none. */}}
+            {{- if not $unit.memory }}
+            {{- fail (printf "unit %s: learnedHome needs memory, or it never has a home" $unit.id) }}
+            {{- end }}
+            {{- else }}
             - name: HOME_POS
               value: {{ include "crew.homePos" (dict "unit" $unit "crew" $.Values.crew) | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if $unit.memory }}
+            {{- /* One file each: units on the shared claim would otherwise
+            overwrite each other's record. */}}
+            - name: MEMORY_FILE
+              value: {{ printf "/data/%s/memory.json" $unit.id | quote }}
             {{- end }}
             {{- if $unit.workPlan }}
             {{- /* Standing work given outright, for a unit that is not in the
