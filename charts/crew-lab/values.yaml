@@ -407,6 +407,8 @@ crew:
     - id: crew-07
       name: Gravel
       role: shaft
+      # Retired to prove the drain on the lab; taken off again once it has parked.
+      retire: true
       sharedVolume: true
     - id: crew-08
       name: Hazel
