@@ -152,8 +152,7 @@ assert sharing == {"crew-10": ("true", "brick=16"), "crew-14": ("true", "brick=8
 
 # Every lab unit has a home: a work yard's is where the pack puts the unit, a
 # mender's the arena floor, and everyone else's the hub spawn it joins at.
-homes = {uid: senv(deps[uid])["HOME_POS"] for uid in deps if "HOME_POS" in senv(deps[uid])}
-assert set(deps) - set(homes) == {"crew-17"}, "only a unit with learnedHome has no home"
+homes = {uid: senv(deps[uid])["HOME_POS"] for uid in deps}
 remembering = {uid: senv(d)["MEMORY_FILE"] for uid, d in all_deps.items() if "MEMORY_FILE" in senv(d)}
 assert remembering == {"crew-17": "/data/crew-17/memory.json"}, remembering
 q = senv(deps["crew-17"])
@@ -166,7 +165,7 @@ assert q["FOOD_CHEST"] == ",".join(str(goal["chest"][k]) for k in "xyz"), (q["FO
 assert homes["crew-01"] == "305,64,-494" and homes["crew-07"] == "337,64,-462", homes
 assert homes["crew-18"] == homes["crew-22"] == "0,64,-400", homes
 assert homes["crew-21"] == "-300,64,-758", homes
-assert len({homes[u] for u in homes if u not in squads | lab_units}) == 16, "one yard, one home"
+assert len({homes[u] for u in deps if u not in squads | lab_units}) == 17, "one yard, one home"
 
 for uid, name in idle.items():
     e = senv(all_deps[uid])
