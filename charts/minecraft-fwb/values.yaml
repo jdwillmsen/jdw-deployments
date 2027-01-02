@@ -1910,7 +1910,7 @@ heartbeat:
   # ExternalSecret fails to sync and the pod waits for its Secret.
   enabled: false
 
-  image: alpine/k8s:1.37.2
+  image: alpine/k8s:1.37.4
 
   # Where the ping address is read from, under the Vault mount.
   vaultKey: minecraft-fwb
