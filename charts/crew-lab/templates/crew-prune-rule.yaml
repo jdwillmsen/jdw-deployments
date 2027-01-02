@@ -27,6 +27,6 @@ spec:
               kept failing for {{ .Values.crew.control.pruneAlert.for }}. In the morning, read the
               crew console log to see which cleanup failed.
             action: "In the morning, read the crew console log to see which cleanup failed."
-            resolved_summary: "The crew console is clearing out old records again"
+            resolved_summary: "The crew console no longer reports a failing cleanup"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-clearing-out-its-old-records"
 {{- end }}

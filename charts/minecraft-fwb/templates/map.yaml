@@ -358,7 +358,7 @@ spec:
               Players are not affected; the map has not finished redrawing for more than {{ .Values.map.alert.staleAfter }}. Nothing tonight; in the morning read the map log to
               see why drawing is not finishing.
             action: "Nothing tonight; in the morning read the map log to see why drawing is not finishing."
-            resolved_summary: "The FWB web map is updating again"
+            resolved_summary: "The FWB web map is no longer reported as stopped"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-stopped-updating"
         # Usually the download address now serves a newer build. The map log
         # says "drawing with an earlier one" or "renderer unavailable", and
@@ -379,7 +379,7 @@ spec:
               Players are not affected; the map is using an older drawing program or drawing
               nothing. Nothing tonight; in the morning read the map log for why the install failed.
             action: "Nothing tonight; in the morning read the map log for why the install failed."
-            resolved_summary: "The FWB web map has its drawing program again"
+            resolved_summary: "The FWB web map no longer reports a problem with its drawing program"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-cannot-install-its-drawing-program"
         - alert: JdwillmsenMinecraftMapNeverRendered
           # A gauge that was never set is absent rather than old, so the
@@ -429,7 +429,7 @@ spec:
               so recent changes could be lost if the server dies. Do not restart FWB; open the
               runbook and look for the resume line in the server log.
             action: "Do not restart FWB; open the runbook and look for the resume line in the server log."
-            resolved_summary: "FWB is saving the world again"
+            resolved_summary: "FWB no longer reports saving as paused"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-may-have-stopped-saving-the-world-to-disk"
 {{- if .Values.map.history.enabled }}
         # The map log says "map history not kept" with the reason: a full
@@ -455,7 +455,7 @@ spec:
               missed day cannot be kept later. In the morning, read the map log for "map history not
               kept" and check the history storage has room.
             action: "In the morning, read the map log for \"map history not kept\" and check the history storage has room."
-            resolved_summary: "The FWB web map is saving daily snapshots again"
+            resolved_summary: "The FWB web map is no longer reported as missing its daily snapshot"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-is-not-keeping-daily-history-and-missed-days-are-lost"
         - alert: JdwillmsenMinecraftMapHistoryCaptureFailing
           # The map offers the day again every cycle until it is kept, so a
@@ -474,7 +474,7 @@ spec:
               retrying. Nothing yet; if it still fails in the morning, read the map log for "map
               history not kept".
             action: "Nothing yet; if it still fails in the morning, read the map log for \"map history not kept\"."
-            resolved_summary: "The FWB web map has had no failed snapshot saves for an hour"
+            resolved_summary: "No failed FWB map snapshot save has been seen in the last hour"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-tried-to-save-its-daily-snapshot-and-failed"
         # History is never thinned, so its claim only fills. The namespace's
         # own alert speaks at 80% of any claim; these speak sooner and say
@@ -496,7 +496,7 @@ spec:
               Only the web map is affected: its history storage is {{ "{{ $value | humanizePercentage }}" }} full and nothing on it is ever deleted. Ask an agent this
               week to make the map history storage bigger.
             action: "Ask an agent this week to make the map history storage bigger."
-            resolved_summary: "The FWB map's history storage has room again"
+            resolved_summary: "The FWB map's history storage is no longer reported as filling up"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-maps-history-storage-is-filling-up"
         - alert: JdwillmsenMinecraftMapHistoryVolumeFullSoon
           # From how fast it has filled over the last week. Quiet on a claim
@@ -516,7 +516,7 @@ spec:
               Only the web map is affected: this is how fast it filled over the last week. Ask an
               agent this week to make the map history storage bigger.
             action: "Ask an agent this week to make the map history storage bigger."
-            resolved_summary: "The FWB map's history storage is no longer on course to fill up soon"
+            resolved_summary: "The FWB map's history storage is no longer expected to fill up soon"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-maps-history-storage-will-be-full-within-60-days"
         - alert: JdwillmsenMinecraftMapHistoryVolumeNearlyFull
           expr: |
@@ -533,7 +533,7 @@ spec:
               Only the web map is affected: its history storage is {{ "{{ $value | humanizePercentage }}" }} full. Ask an agent today to make the map history storage
               bigger.
             action: "Ask an agent today to make the map history storage bigger."
-            resolved_summary: "The FWB map's history storage has room again"
+            resolved_summary: "The FWB map's history storage is no longer reported as nearly full"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-map-is-about-to-stop-keeping-its-daily-history"
 {{- end }}
 {{- if .Values.map.live.enabled }}

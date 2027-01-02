@@ -267,7 +267,7 @@ spec:
               Players are not affected; the counts describe a world more than {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours old. In the morning, check
               whether the nightly count job ran and published.
             action: "In the morning, check whether the nightly count job ran and published."
-            resolved_summary: "The FWB animal and monster counts are current again"
+            resolved_summary: "The FWB animal and monster counts are no longer reported as old"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-dashboard-is-showing-old-animal-and-monster-counts"
         # `> maxAge` never matches a series that is not there, and the never-
         # reported case is exactly the one where it is not there.
@@ -288,7 +288,7 @@ spec:
               Players are not affected; no counts have arrived in over {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours. In the morning, check
               whether the nightly count job ran and published.
             action: "In the morning, check whether the nightly count job ran and published."
-            resolved_summary: "The FWB dashboard has animal and monster counts again"
+            resolved_summary: "The missing-counts alert for FWB has ended; check the dashboard"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-dashboard-has-no-animal-and-monster-counts"
 {{- end }}
 {{- end }}

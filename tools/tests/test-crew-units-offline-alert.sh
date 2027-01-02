@@ -57,7 +57,7 @@ tests:
               summary: "Most crew lab bots are offline"
               description: "Only the crew lab is affected: more than 50% of the bots have been offline for 10m. In the morning, compare the lab server version with what the bots support."
               action: "In the morning, compare the lab server version with what the bots support."
-              resolved_summary: "Most crew lab bots are back online"
+              resolved_summary: "Most crew lab bots are no longer reported offline"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#most-crew-lab-bots-are-offline"
   # All units offline for five minutes, then back: a normal server restart.
   - interval: 1m

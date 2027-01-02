@@ -55,7 +55,7 @@ tests:
               summary: "The crew console cannot save its history, and a restart would lose it"
               description: "Only the crew lab is affected: events have been held in memory for 10m and are lost if the console restarts. Do not restart the crew console, or the held history is lost; ask an agent to check the database."
               action: "Do not restart the crew console, or the held history is lost; ask an agent to check the database."
-              resolved_summary: "The crew console is saving its event history again"
+              resolved_summary: "The crew console no longer reports unsaved history; some may have been lost"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-cannot-save-its-history-and-a-restart-would-lose-it"
   # A restart with every unit idle: nothing has been written yet, nothing held.
   - interval: 1m

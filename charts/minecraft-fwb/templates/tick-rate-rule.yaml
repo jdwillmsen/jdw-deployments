@@ -59,7 +59,7 @@ spec:
               Over the last {{ .Values.tickRateAlert.window }} the game ran below {{ .Values.tickRateAlert.threshold }} of its normal 20 steps a second, so mobs and farms
               lag. Wait for the daily 16:40 UTC restart, and never restart FWB with players on.
             action: "Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
-            resolved_summary: "FWB is running at normal speed again"
+            resolved_summary: "FWB is no longer reported as slow; that can also mean the speed is not being read"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-running-slow-for-players"
         # The measurement stopping is its own failure, and a silent one: a
         # comparison never matches a series that is no longer produced, and

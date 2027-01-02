@@ -87,7 +87,7 @@ tests:
               summary: "FWB is running slow for players"
               description: "Over the last 30m the game ran below 17 of its normal 20 steps a second, so mobs and farms lag. Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
               action: "Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
-              resolved_summary: "FWB is running at normal speed again"
+              resolved_summary: "FWB is no longer reported as slow; that can also mean the speed is not being read"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-running-slow-for-players"
 
   # The case the pairing exists for. Same low reading, but nothing has measured
@@ -210,7 +210,7 @@ tests:
               summary: "FWB is running slow for players"
               description: "Over the last 30m the game ran below 17 of its normal 20 steps a second, so mobs and farms lag. Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
               action: "Wait for the daily 16:40 UTC restart, and never restart FWB with players on."
-              resolved_summary: "FWB is running at normal speed again"
+              resolved_summary: "FWB is no longer reported as slow; that can also mean the speed is not being read"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-is-running-slow-for-players"
 EOF
 

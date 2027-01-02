@@ -65,7 +65,7 @@ spec:
               Check that no planned work is running, then open the runbook and look at the server
               without deleting or restarting anything.
             action: "Check that no planned work is running, then open the runbook and look at the server without deleting or restarting anything."
-            resolved_summary: "Players can connect to FWB again"
+            resolved_summary: "The FWB connection alert has ended; try joining to be sure"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-connect-to-fwb"
         # The probe failing to run at all is its own failure, and a silent one:
         # `== 0` never matches a series that has stopped being produced.

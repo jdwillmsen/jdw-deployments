@@ -30,7 +30,7 @@ spec:
               about turning the daily restart back on, after asking whether planned work is running
               and anybody is playing.
             action: "Nothing yet; if memory keeps climbing, ask an agent about turning the daily restart back on, after asking whether planned work is running and anybody is playing."
-            resolved_summary: "The crew lab server has memory to spare again"
+            resolved_summary: "The crew lab server is no longer reported as low on memory"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-lab-server-is-close-to-running-out-of-memory"
         - alert: JdwillmsenCrewLabServerRestarted
           # The restart count catches a container killed and started again in
