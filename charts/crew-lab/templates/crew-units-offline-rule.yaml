@@ -32,9 +32,9 @@ spec:
             summary: "Most crew lab bots are offline"
             description: >-
               Only the crew lab is affected: more than {{ mulf .Values.crew.control.offlineAlert.fraction 100 | int }}% of the bots have been offline
-              for {{ .Values.crew.control.offlineAlert.for }}. Nothing tonight; open the runbook in
-              the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              for {{ .Values.crew.control.offlineAlert.for }}. In the morning, compare the lab
+              server version with what the bots support.
+            action: "In the morning, compare the lab server version with what the bots support."
             resolved_summary: "Most crew lab bots are back online"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#most-crew-lab-bots-are-offline"
 {{- end }}

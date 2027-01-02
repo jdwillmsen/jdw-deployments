@@ -33,8 +33,8 @@ data:
               summary: "A new admin sign-in key was added to the FWB map"
               description: >-
                 The map log shows a new passkey for the admin pages in the last 15 minutes. If nobody
-                you know added it, open the runbook now.
-              action: "If nobody you know added it, open the runbook now."
+                you know added it, have that player type !map logout in the game.
+              action: "If nobody you know added it, have that player type !map logout in the game."
               resolved_summary: "No new FWB map admin key has been added recently"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map"
 {{- end }}

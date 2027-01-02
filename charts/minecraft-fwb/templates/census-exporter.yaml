@@ -264,9 +264,9 @@ spec:
           annotations:
             summary: "The FWB dashboard is showing old animal and monster counts"
             description: >-
-              Players are not affected; the counts describe a world more than {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours old. Nothing tonight; open
-              the runbook in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              Players are not affected; the counts describe a world more than {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours old. In the morning, check
+              whether the nightly count job ran and published.
+            action: "In the morning, check whether the nightly count job ran and published."
             resolved_summary: "The FWB animal and monster counts are current again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-dashboard-is-showing-old-animal-and-monster-counts"
         # `> maxAge` never matches a series that is not there, and the never-
@@ -285,9 +285,9 @@ spec:
           annotations:
             summary: "The FWB dashboard has no animal and monster counts"
             description: >-
-              Players are not affected; no counts have arrived in over {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours. Nothing tonight; open the
-              runbook in the morning.
-            action: "Nothing tonight; open the runbook in the morning."
+              Players are not affected; no counts have arrived in over {{ div .Values.census.metrics.alert.maxAgeSeconds 3600 }} hours. In the morning, check
+              whether the nightly count job ran and published.
+            action: "In the morning, check whether the nightly count job ran and published."
             resolved_summary: "The FWB dashboard has animal and monster counts again"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-dashboard-has-no-animal-and-monster-counts"
 {{- end }}

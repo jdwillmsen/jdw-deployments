@@ -45,16 +45,16 @@ PY
 # rules of one name; syntax and expression errors still fail.
 promtool check rules --lint=none "$work/rules.yaml" >/dev/null || fail "promtool rejected the map admin rules"
 
-added_desc='"Someone confirmed a new passkey for the map admin pages in the last 15 minutes. If nobody you know added it, open the runbook now."'
+added_desc='"Someone confirmed a new passkey for the map admin pages in the last 15 minutes. If nobody you know added it, have that player type !map logout in the game."'
 by_counter="
           - exp_labels: {severity: warning, tenant: jdwillmsen, namespace: jdwillmsen-prd, result: confirmed}
-            exp_annotations: {summary: \"A new admin sign-in key was added to the FWB map\", action: \"If nobody you know added it, open the runbook now.\", resolved_summary: \"No new FWB map admin key has been added recently\", runbook_url: \"https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map\", description: $added_desc}"
+            exp_annotations: {summary: \"A new admin sign-in key was added to the FWB map\", action: \"If nobody you know added it, have that player type !map logout in the game.\", resolved_summary: \"No new FWB map admin key has been added recently\", runbook_url: \"https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map\", description: $added_desc}"
 by_gauge="
           - exp_labels: {severity: warning, tenant: jdwillmsen, namespace: jdwillmsen-prd, state: active}
-            exp_annotations: {summary: \"A new admin sign-in key was added to the FWB map\", action: \"If nobody you know added it, open the runbook now.\", resolved_summary: \"No new FWB map admin key has been added recently\", runbook_url: \"https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map\", description: $added_desc}"
-refused_desc='"In the last 15 minutes a correctly signed passkey was refused: it may be copied or reused, unconfirmed, or no longer an operator. Open the runbook and check who tried to sign in."'
+            exp_annotations: {summary: \"A new admin sign-in key was added to the FWB map\", action: \"If nobody you know added it, have that player type !map logout in the game.\", resolved_summary: \"No new FWB map admin key has been added recently\", runbook_url: \"https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map\", description: $added_desc}"
+refused_desc='"In the last 15 minutes a correctly signed passkey was refused: it may be copied or reused, unconfirmed, or no longer an operator. Check the reason in the map log, and if a key looks copied have that player type !map logout in the game."'
 refused() {
-  printf '\n          - exp_labels: {severity: warning, tenant: jdwillmsen, namespace: jdwillmsen-prd, result: %s}\n            exp_annotations: {summary: "A saved admin sign-in was turned away at the FWB map", action: "Open the runbook and check who tried to sign in.", resolved_summary: "No FWB map admin sign-in has been turned away recently", runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-saved-admin-sign-in-was-turned-away-at-the-fwb-map", description: %s}' "$1" "$refused_desc"
+  printf '\n          - exp_labels: {severity: warning, tenant: jdwillmsen, namespace: jdwillmsen-prd, result: %s}\n            exp_annotations: {summary: "A saved admin sign-in was turned away at the FWB map", action: "Check the reason in the map log, and if a key looks copied have that player type !map logout in the game.", resolved_summary: "No FWB map admin sign-in has been turned away recently", runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-saved-admin-sign-in-was-turned-away-at-the-fwb-map", description: %s}' "$1" "$refused_desc"
 }
 
 cat > "$work/tests.yaml" <<TESTS

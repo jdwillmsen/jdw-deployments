@@ -24,8 +24,8 @@ spec:
             summary: "A new admin sign-in key was added to the FWB map"
             description: >-
               Someone confirmed a new passkey for the map admin pages in the last 15 minutes. If
-              nobody you know added it, open the runbook now.
-            action: "If nobody you know added it, open the runbook now."
+              nobody you know added it, have that player type !map logout in the game.
+            action: "If nobody you know added it, have that player type !map logout in the game."
             resolved_summary: "No new FWB map admin key has been added recently"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-new-admin-sign-in-key-was-added-to-the-fwb-map"
         - alert: JdwillmsenMinecraftMapPasskeyAdded
@@ -52,9 +52,9 @@ spec:
             summary: "A saved admin sign-in was turned away at the FWB map"
             description: >-
               In the last 15 minutes a correctly signed passkey was refused: it may be copied or
-              reused, unconfirmed, or no longer an operator. Open the runbook and check who tried to
-              sign in.
-            action: "Open the runbook and check who tried to sign in."
+              reused, unconfirmed, or no longer an operator. Check the reason in the map log, and if
+              a key looks copied have that player type !map logout in the game.
+            action: "Check the reason in the map log, and if a key looks copied have that player type !map logout in the game."
             resolved_summary: "No FWB map admin sign-in has been turned away recently"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#a-saved-admin-sign-in-was-turned-away-at-the-fwb-map"
 {{- end }}

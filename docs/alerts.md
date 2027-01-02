@@ -6,6 +6,9 @@ is the alert's first line.
 **Never, for any FWB alert:** delete the FWB server pod, run `kubectl rollout restart` on it, or
 restart it while players are on. Both of the first two can lose the world.
 
+**Before anyone restarts, starts, stops or deletes a game server, ask: Is planned work running? Is
+anybody playing?** This goes for the steps in the linked runbooks too.
+
 Commands only read. Run them on the devbox, or paste one to an agent.
 
 ## Urgent (critical)
@@ -18,7 +21,7 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 - **Means:** The server port has not answered for 5 minutes.
 - **Urgency:** Now.
 - **Do nothing if:** it began just after the 16:40 UTC daily restart and clears within 15 minutes; a watchdog restarts a server that came back but is not listening.
-- **First step:** check the server is running.
+- **First step:** ask: is planned work running, is anybody playing? Then check the server. `NotFound`? See [server is gone](#the-fwb-server-is-gone).
 
   ```bash
   kubectl -n jdwillmsen-prd get pod jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -o wide
@@ -34,7 +37,7 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 - **You notice:** Players say they cannot get in.
 - **Means:** The join check failed more than half of the last 10 minutes.
 - **Urgency:** Now.
-- **First step:** try to join. Then read the check.
+- **First step:** ask: is planned work running, is anybody playing? Then try to join and read the check. Server missing? See [server is gone](#the-fwb-server-is-gone).
 
   ```bash
   kubectl -n jdwillmsen-prd logs deploy/jdwillmsen-minecraft-fwb-prd-join-probe --tail=5
@@ -50,7 +53,7 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 - **You notice:** Nothing in game.
 - **Means:** Saving was paused for a map copy and not confirmed resumed for 10 minutes. Recent changes are lost if the server dies.
 - **Urgency:** Now.
-- **First step:** look for `Changes to the world are resumed`. If it is missing, follow the runbook; do not restart.
+- **First step:** look for `Changes to the world are resumed`. If it is missing, follow the runbook; do not restart. Before any later restart, ask if planned work is running and anybody is playing.
 
   ```bash
   kubectl -n jdwillmsen-prd logs jdwillmsen-minecraft-fwb-prd-minecraft-bedrock-0 -c jdwillmsen-minecraft-fwb-prd-minecraft-bedrock --since=1h | grep -a "resumed"
@@ -123,7 +126,7 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 
 - **Fixed when:** the alert resolves.
 
-### The FWB helper bot has not managed to rejoin the game
+### The FWB login test has not succeeded for hours
 
 `JdwillmsenMinecraftAgentSessionStale`
 
@@ -285,7 +288,7 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 - **Fixed when:** the alert resolves.
 - **More:** [earlier drawing program](../charts/minecraft-fwb/README.md#going-back-to-the-earlier-renderer)
 
-### The FWB web map has not drawn the world
+### The FWB web map has not drawn anything since it started
 
 `JdwillmsenMinecraftMapNeverRendered`
 
@@ -300,7 +303,7 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 
 - **Fixed when:** the map shows the world.
 
-### The FWB web map has not saved its daily snapshot
+### The FWB web map is not keeping daily history, and missed days are lost
 
 `JdwillmsenMinecraftMapHistoryMissed`
 
@@ -366,7 +369,7 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 
 A test world. None of these affect FWB.
 
-### The crew console is not saving its event history to the database
+### The crew console cannot save its history, and a restart would lose it
 
 `JdwillmsenCrewControlEventStoreDegraded`
 
@@ -466,7 +469,7 @@ A test world. None of these affect FWB.
 - **You notice:** Nothing yet.
 - **Means:** The lab server has used over 75% of its memory limit for 10 minutes. If it keeps rising it will be killed.
 - **Urgency:** Can wait until morning.
-- **First step:** check current use.
+- **First step:** check current use. Before any restart, ask: planned work, anybody playing?
 
   ```bash
   kubectl -n jdwillmsen-prd top pod jdwillmsen-crew-lab-prd-minecraft-bedrock-0
@@ -482,10 +485,29 @@ A test world. None of these affect FWB.
 - **Means:** The lab server stopped unexpectedly in the last 30 minutes.
 - **Urgency:** Can wait until morning.
 - **Do nothing if:** it came back and happened once.
-- **First step:** read the reason (`OOMKilled` means out of memory).
+- **First step:** read the reason (`OOMKilled` means out of memory). Before any restart, ask: planned work, anybody playing?
 
   ```bash
   kubectl -n jdwillmsen-prd describe pod jdwillmsen-crew-lab-prd-minecraft-bedrock-0 | grep -A5 "Last State"
   ```
 
 - **Fixed when:** it resolves after 30 minutes; if memory was the cause, an agent turns the daily restart back on.
+
+## The FWB server is gone
+
+For when `get pod` answers `NotFound`.
+
+1. Ask: Is planned work running (a restore or an update)? Is anybody playing? If work is running,
+   wait for it.
+2. Look:
+
+   ```bash
+   kubectl -n jdwillmsen-prd get statefulset jdwillmsen-minecraft-fwb-prd-minecraft-bedrock
+   kubectl -n jdwillmsen-prd get events --field-selector involvedObject.name=jdwillmsen-minecraft-fwb-prd-minecraft-bedrock
+   ```
+
+   `0/0`: it was switched off on purpose. `0/1`: it should be there, and a `FailedCreate` event
+   says why it is not.
+3. Wait 10 minutes; the cluster keeps trying by itself. The recovery job checks every 5 minutes,
+   but it only reports, and raises nothing when the server is gone.
+4. Still gone: send both outputs to an agent. Do not delete, force or resize anything.

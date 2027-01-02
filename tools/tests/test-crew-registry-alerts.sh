@@ -49,8 +49,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The crew console is refusing the new bot list"
-              description: "Only the crew lab is affected: all or part of the list has been refused for 5m. Open the runbook and read why the list was refused."
-              action: "Open the runbook and read why the list was refused."
+              description: "Only the crew lab is affected: all or part of the list has been refused for 5m. Read the crew console log for registry_invalid, then have the bot list file fixed."
+              action: "Read the crew console log for registry_invalid, then have the bot list file fixed."
               resolved_summary: "The crew console has accepted the bot list"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-refusing-the-new-bot-list"
   # Back within the window: no page.
@@ -77,8 +77,8 @@ tests:
               namespace: jdwillmsen-prd
             exp_annotations:
               summary: "The crew console is turning bots away because it cannot read their history"
-              description: "Only the crew lab is affected: the history has been unread for 5m. Ask an agent to check the database."
-              action: "Ask an agent to check the database."
+              description: "Only the crew lab is affected: the history has been unread for 5m. Check the database, then read the crew console log for lifecycle_waiting."
+              action: "Check the database, then read the crew console log for lifecycle_waiting."
               resolved_summary: "The crew console has read its history and accepts bots again"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-turning-bots-away-because-it-cannot-read-their-history"
   # Back within the window: no page.
