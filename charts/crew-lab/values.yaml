@@ -437,6 +437,8 @@ crew:
     - id: crew-14
       name: Nugget
       role: hauler
+      # Stopped for a day to show that its chest claim ends; then start it again.
+      replicas: 0
       sharedVolume: true
       sharedChests: true
       protect: "brick=8"
@@ -715,7 +717,7 @@ crew:
     enabled: true
     image:
       repository: ghcr.io/jdwillmsen/minecraft-crew-control
-      tag: "1.70.3"
+      tag: "1.70.4"
       pullPolicy: IfNotPresent
     port: 8080
     logLevel: info
