@@ -37,18 +37,23 @@ Commands only read. Run them on the devbox, or paste one to an agent.
 
 ### Players cannot join FWB
 
-`JdwillmsenMinecraftUnjoinable`
+`JdwillmsenMinecraftPlayersCannotJoin`, `JdwillmsenMinecraftUnjoinable`
 
 - **You notice:** Players say they cannot get in.
-- **Means:** The join check failed more than half of the last 10 minutes.
+- **Means:** At least one of three checks says so: the join check failed more than half of the last 10
+  minutes, the server port does not answer, or the server is not ready. It ends when all three are fine.
 - **Urgency:** Now.
+- **Do nothing if:** it began just after the 16:40 UTC daily restart and clears within 15 minutes.
 - **First step:** ask: is planned work running, is anybody playing? Then try to join and read the check. Server missing? See [server is gone](#the-fwb-server-is-gone).
 
   ```bash
   kubectl -n jdwillmsen-prd logs deploy/jdwillmsen-minecraft-fwb-prd-join-probe --tail=5
   ```
 
-- **Fixed when:** the log shows `join_probe_ok` and the alert resolves.
+  If it already says `join_probe_ok`, another check raised it: look at the server as under
+  [players cannot connect](#players-cannot-connect-to-fwb).
+
+- **Fixed when:** the log shows `join_probe_ok`, the alert resolves and you can join.
 - **More:** [nobody can join](minecraft-fwb-joinability-runbook.md#first-question-what-does-the-probe-say)
 
 ### FWB may have stopped saving the world to disk
