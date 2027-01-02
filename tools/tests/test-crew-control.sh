@@ -31,7 +31,7 @@ want = json.loads(sys.argv[2])
 assert [u["id"] for u in units] == want, [u["id"] for u in units]
 for u in units:
     assert u["url"] == "http://%s:8080" % u["id"], u
-    assert set(u) <= {"id", "name", "world", "url", "player", "role", "squad", "squad_role"}, u
+    assert set(u) <= {"id", "name", "world", "url", "player", "role", "squad", "squad_role", "retire"}, u
 if len(sys.argv) > 3:
     sys.exit(0)
 
