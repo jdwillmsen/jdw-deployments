@@ -185,7 +185,7 @@ spec:
               over the last {{ .Values.joinProbe.alert.for }}. Check that no planned work is
               running, then try to join FWB and open the runbook, deleting and restarting nothing.
             action: "Check that no planned work is running, then try to join FWB and open the runbook, deleting and restarting nothing."
-            resolved_summary: "Players can join FWB again"
+            resolved_summary: "The FWB join alert has ended; try joining to be sure"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#players-cannot-join-fwb"
         # A probe loop that stops leaves its last verdict on the gauge, so a
         # stuck probe reads as a joinable server and the alert above cannot
@@ -210,7 +210,7 @@ spec:
               reads joinable, so a real outage would not alert. Try to join FWB; if you get in, ask
               an agent to restart the join checker only, never the game server.
             action: "Try to join FWB; if you get in, ask an agent to restart the join checker only, never the game server."
-            resolved_summary: "The FWB join check is working again"
+            resolved_summary: "The FWB join check is no longer reported as stuck"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-join-check-is-stuck-and-still-says-all-is-well"
         # `== 0` never matches a series that has stopped being produced, and a
         # probe that is not running is the case where nothing at all is
@@ -240,7 +240,7 @@ spec:
               It has not got back into the game for over 15 hours, which can mean a real account
               cannot join. Try to join FWB yourself; if you get in, this can wait until morning.
             action: "Try to join FWB yourself; if you get in, this can wait until morning."
-            resolved_summary: "The FWB helper bot is back in the game"
+            resolved_summary: "The FWB login test alert has ended; that alone does not prove a login worked"
             runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-login-test-has-not-succeeded-for-hours"
 {{- end }}
         - alert: JdwillmsenMinecraftJoinProbeMissing

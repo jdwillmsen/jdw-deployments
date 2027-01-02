@@ -51,7 +51,7 @@ tests:
               summary: "The crew console is refusing the new bot list"
               description: "Only the crew lab is affected: all or part of the list has been refused for 5m. Read the crew console log for registry_invalid, then have the bot list file fixed."
               action: "Read the crew console log for registry_invalid, then have the bot list file fixed."
-              resolved_summary: "The crew console has accepted the bot list"
+              resolved_summary: "The crew console no longer reports the bot list as refused"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-refusing-the-new-bot-list"
   # Back within the window: no page.
   - interval: 1m
@@ -79,7 +79,7 @@ tests:
               summary: "The crew console is turning bots away because it cannot read their history"
               description: "Only the crew lab is affected: the history has been unread for 5m. Check the database, then read the crew console log for lifecycle_waiting."
               action: "Check the database, then read the crew console log for lifecycle_waiting."
-              resolved_summary: "The crew console has read its history and accepts bots again"
+              resolved_summary: "The crew console no longer reports its history as unread"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-turning-bots-away-because-it-cannot-read-their-history"
   # Back within the window: no page.
   - interval: 1m

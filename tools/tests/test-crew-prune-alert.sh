@@ -54,7 +54,7 @@ tests:
               summary: "The crew console is not clearing out its old records"
               description: "Only the crew lab database is affected: the event cleanup has kept failing for 2h. In the morning, read the crew console log to see which cleanup failed."
               action: "In the morning, read the crew console log to see which cleanup failed."
-              resolved_summary: "The crew console is clearing out old records again"
+              resolved_summary: "The crew console no longer reports a failing cleanup"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-crew-console-is-not-clearing-out-its-old-records"
   # One failed pass, cleared by the retry an hour later: no page.
   - interval: 1m

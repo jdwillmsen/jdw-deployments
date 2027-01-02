@@ -1087,7 +1087,7 @@ tests:
               summary: "The FWB web map has stopped updating"
               description: "Players are not affected; the map has not finished redrawing for more than 2h. Nothing tonight; in the morning read the map log to see why drawing is not finishing."
               action: "Nothing tonight; in the morning read the map log to see why drawing is not finishing."
-              resolved_summary: "The FWB web map is updating again"
+              resolved_summary: "The FWB web map is no longer reported as stopped"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-has-stopped-updating"
 
   # Drawing with the pinned build, or a map that exports no such gauge.
@@ -1128,7 +1128,7 @@ tests:
               summary: "The FWB web map cannot install its drawing program"
               description: "Players are not affected; the map is using an older drawing program or drawing nothing. Nothing tonight; in the morning read the map log for why the install failed."
               action: "Nothing tonight; in the morning read the map log for why the install failed."
-              resolved_summary: "The FWB web map has its drawing program again"
+              resolved_summary: "The FWB web map no longer reports a problem with its drawing program"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-cannot-install-its-drawing-program"
 
   # Never rendered at all: the gauge does not exist, the staleness rule has
@@ -1188,7 +1188,7 @@ tests:
               summary: "FWB may have stopped saving the world to disk"
               description: "Players can keep playing, but saving has not been confirmed as resumed for 10 minutes, so recent changes could be lost if the server dies. Do not restart FWB; open the runbook and look for the resume line in the server log."
               action: "Do not restart FWB; open the runbook and look for the resume line in the server log."
-              resolved_summary: "FWB is saving the world again"
+              resolved_summary: "FWB no longer reports saving as paused"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#fwb-may-have-stopped-saving-the-world-to-disk"
 
   # History. A map that keeps its days has a gauge no more than a day and a
@@ -1226,7 +1226,7 @@ tests:
               summary: "The FWB web map is not keeping daily history, and missed days are lost"
               description: "Only map history is affected: no day has been kept for more than 26 hours, and a missed day cannot be kept later. In the morning, read the map log for \"map history not kept\" and check the history storage has room."
               action: "In the morning, read the map log for \"map history not kept\" and check the history storage has room."
-              resolved_summary: "The FWB web map is saving daily snapshots again"
+              resolved_summary: "The FWB web map is no longer reported as missing its daily snapshot"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-is-not-keeping-daily-history-and-missed-days-are-lost"
 
   # The history claim. Barely used and barely growing, as it is today: none
@@ -1282,7 +1282,7 @@ tests:
               summary: "The FWB map's history storage is filling up"
               description: "Only the web map is affected: its history storage is 65.19% full and nothing on it is ever deleted. Ask an agent this week to make the map history storage bigger."
               action: "Ask an agent this week to make the map history storage bigger."
-              resolved_summary: "The FWB map's history storage has room again"
+              resolved_summary: "The FWB map's history storage is no longer reported as filling up"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-maps-history-storage-is-filling-up"
       - eval_time: 10d
         alertname: JdwillmsenMinecraftMapHistoryVolumeFullSoon
@@ -1317,7 +1317,7 @@ tests:
               summary: "The FWB map's history storage will be full within 60 days"
               description: "Only the web map is affected: this is how fast it filled over the last week. Ask an agent this week to make the map history storage bigger."
               action: "Ask an agent this week to make the map history storage bigger."
-              resolved_summary: "The FWB map's history storage is no longer on course to fill up soon"
+              resolved_summary: "The FWB map's history storage is no longer expected to fill up soon"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-maps-history-storage-will-be-full-within-60-days"
       - eval_time: 8h
         alertname: JdwillmsenMinecraftMapHistoryVolumeFilling
@@ -1345,7 +1345,7 @@ tests:
               summary: "The FWB map is about to stop keeping its daily history"
               description: "Only the web map is affected: its history storage is 93.13% full. Ask an agent today to make the map history storage bigger."
               action: "Ask an agent today to make the map history storage bigger."
-              resolved_summary: "The FWB map's history storage has room again"
+              resolved_summary: "The FWB map's history storage is no longer reported as nearly full"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-map-is-about-to-stop-keeping-its-daily-history"
 
   # A capture that fails and is tried again each cycle: said within the
@@ -1371,7 +1371,7 @@ tests:
               summary: "The FWB web map tried to save its daily snapshot and failed"
               description: "Only map history is affected: a save failed in the last hour and the map keeps retrying. Nothing yet; if it still fails in the morning, read the map log for \"map history not kept\"."
               action: "Nothing yet; if it still fails in the morning, read the map log for \"map history not kept\"."
-              resolved_summary: "The FWB web map has had no failed snapshot saves for an hour"
+              resolved_summary: "No failed FWB map snapshot save has been seen in the last hour"
               runbook_url: "https://github.com/jdwillmsen/jdw-deployments/blob/main/docs/alerts.md#the-fwb-web-map-tried-to-save-its-daily-snapshot-and-failed"
       - eval_time: 3h
         alertname: JdwillmsenMinecraftMapHistoryCaptureFailing
